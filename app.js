@@ -1,10 +1,13 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'hutten_rad_state_v3';
-  const IDENTITY_KEY = 'hutten_rad_identity_v2';
-  const DEFAULT_ROUND_SEED = 'anicka-josefina-2026';
-  const HASH_PREFIX = '#s=';
+  // Backend API URL (Render Web Service). Can also be overridden via ?api=https://...
+  const DEFAULT_API_BASE = 'https://hutten-rad.onrender.com';
+  const urlParams = new URLSearchParams(window.location.search);
+  const API_BASE = (urlParams.get('api') || window.HUTTEN_API_BASE || DEFAULT_API_BASE).replace(/\/+$/, '');
+
+  const IDENTITY_PREF = 'hutten_rad_identity_v2';
+  const SOUND_PREF = 'hutten_rad_sound_v1';
   const TWO_PI = Math.PI * 2;
 
   // Eric Andre "Wheel of Prizes" exact timeline constants (seconds)
@@ -27,16 +30,14 @@
     { t: 63.55, text: '😐 "I’ll just move to North Korea. Okay."' }
   ];
 
-  // Piecewise angular-velocity profile omega(t) in rad/s matching the MP3 audio
-  // Each segment integrates smoothly with zero velocity discontinuity, stopping at 63.35s.
   const SPEED_SEGMENTS = [
-    { t0: 11.9, t1: 12.6, v0: 0.0, v1: 24.0, kind: 'linear' },  // Explosive pull
-    { t0: 12.6, t1: 30.0, v0: 24.0, v1: 20.0, kind: 'linear' }, // Manic full speed
-    { t0: 30.0, t1: 46.5, v0: 20.0, v1: 14.5, kind: 'linear' }, // Sustained chaos
-    { t0: 46.5, t1: 52.3, v0: 14.5, v1: 7.0, kind: 'linear' },  // "YES! YES!" slowing
-    { t0: 52.3, t1: 56.5, v0: 7.0, v1: 3.0, kind: 'linear' },   // Audible clacks & "Come on..."
-    { t0: 56.5, t1: 60.5, v0: 3.0, v1: 1.1, kind: 'linear' },   // "YEAH!! YEAH!!" final turns
-    { t0: 60.5, t1: 63.35, v0: 1.1, v1: 0.0, kind: 'quadTail' } // Creep to dead stop right before North Korea
+    { t0: 11.9, t1: 12.6, v0: 0.0, v1: 24.0, kind: 'linear' },
+    { t0: 12.6, t1: 30.0, v0: 24.0, v1: 20.0, kind: 'linear' },
+    { t0: 30.0, t1: 46.5, v0: 20.0, v1: 14.5, kind: 'linear' },
+    { t0: 46.5, t1: 52.3, v0: 14.5, v1: 7.0, kind: 'linear' },
+    { t0: 52.3, t1: 56.5, v0: 7.0, v1: 3.0, kind: 'linear' },
+    { t0: 56.5, t1: 60.5, v0: 3.0, v1: 1.1, kind: 'linear' },
+    { t0: 60.5, t1: 63.35, v0: 1.1, v1: 0.0, kind: 'quadTail' }
   ];
 
   function segmentIntegral(seg, t) {
@@ -109,83 +110,25 @@
     'Après-Ski Tacos'
   ];
 
-  function createDefaultState() {
-    const dishes = DEFAULT_DISH_NAMES.map((name, idx) => ({
-      id: `d${idx + 1}`,
-      name
-    }));
-
+  function createEmptyState() {
     return {
+      version: 0,
+      allApproved: false,
+      menuLocked: false,
       pairs: [
-        { id: 'p1', name: 'Josefína + Šimon', hasSpun: false },
-        { id: 'p2', name: 'Radka + Kuba', hasSpun: false },
-        { id: 'p3', name: 'Klárka + Tomáš', hasSpun: false },
-        { id: 'p4', name: 'Anička + Vojtěch', hasSpun: false }
+        { id: 'p1', name: 'Josefína + Šimon', hasSpun: false, approved: false, isSpinning: false },
+        { id: 'p2', name: 'Radka + Kuba', hasSpun: false, approved: false, isSpinning: false },
+        { id: 'p3', name: 'Klárka + Tomáš', hasSpun: false, approved: false, isSpinning: false },
+        { id: 'p4', name: 'Anička + Vojtěch', hasSpun: false, approved: false, isSpinning: false }
       ],
-      dishes,
+      dishes: DEFAULT_DISH_NAMES.map((name, idx) => ({ id: `d${idx + 1}`, name })),
       nights: [
         { id: 'n1', label: 'VEČER 01', pairId: 'p1', dishId: null },
         { id: 'n2', label: 'VEČER 02', pairId: 'p2', dishId: null },
         { id: 'n3', label: 'VEČER 03', pairId: 'p3', dishId: null },
         { id: 'n4', label: 'VEČER 04', pairId: 'p4', dishId: null }
-      ],
-      roundSeed: DEFAULT_ROUND_SEED,
-      soundOn: true
+      ]
     };
-  }
-
-  // Deterministic seeded shuffle (FNV-1a + Mulberry32) so all 4 laptops can spin
-  // at the exact same millisecond with ZERO backend and ZERO chance of same food!
-  function fnv1a32(str) {
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return h >>> 0;
-  }
-
-  function mulberry32(seed) {
-    let a = seed >>> 0;
-    return function () {
-      a = (a + 0x6d2b79f5) >>> 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function getSeededDealMap() {
-    const deal = new Map();
-    const usedIds = new Set();
-
-    // 1. Respect any dishes already locked on the board
-    for (const night of state.nights) {
-      if (night.dishId && !deal.has(night.pairId)) {
-        deal.set(night.pairId, night.dishId);
-        usedIds.add(night.dishId);
-      }
-    }
-
-    // 2. Deterministically shuffle all dishes by (roundSeed + sorted dish IDs)
-    const sorted = [...state.dishes].sort((a, b) => a.id.localeCompare(b.id));
-    const rand = mulberry32(fnv1a32(`${state.roundSeed || DEFAULT_ROUND_SEED}|${sorted.map((d) => d.id).join(',')}`));
-    for (let i = sorted.length - 1; i > 0; i--) {
-      const j = Math.floor(rand() * (i + 1));
-      [sorted[i], sorted[j]] = [sorted[j], sorted[i]];
-    }
-
-    // 3. Assign each pair a guaranteed unique dish
-    const remaining = sorted.filter((d) => !usedIds.has(d.id));
-    let cursor = 0;
-    for (const pair of state.pairs) {
-      if (!deal.has(pair.id) && cursor < remaining.length) {
-        deal.set(pair.id, remaining[cursor].id);
-        usedIds.add(remaining[cursor].id);
-        cursor++;
-      }
-    }
-    return deal;
   }
 
   function czechDishCount(n) {
@@ -195,161 +138,19 @@
   }
 
   // ===========================
-  // STATE ENCODING & PERSISTENCE
-  // ===========================
-  function utf8ToBase64Url(str) {
-    const bytes = new TextEncoder().encode(str);
-    let binary = '';
-    for (let i = 0; i < bytes.length; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  }
-
-  function base64UrlToUtf8(b64url) {
-    let b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
-    while (b64.length % 4) b64 += '=';
-    const binary = atob(b64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return new TextDecoder().decode(bytes);
-  }
-
-  function sanitizeState(raw) {
-    const fallback = createDefaultState();
-    if (!raw || typeof raw !== 'object') return fallback;
-
-    const pairs = PAIR_META.map((meta, idx) => {
-      const found = Array.isArray(raw.pairs)
-        ? raw.pairs.find((p) => p && p.id === meta.id) || raw.pairs[idx]
-        : null;
-      const name =
-        found && typeof found.name === 'string' && found.name.trim()
-          ? found.name.trim().slice(0, 36)
-          : fallback.pairs[idx].name;
-      const hasSpun = Boolean(found && found.hasSpun);
-      return { id: meta.id, name, hasSpun };
-    });
-
-    const seenDishIds = new Set();
-    const dishes = Array.isArray(raw.dishes)
-      ? raw.dishes
-          .filter((d) => d && typeof d.name === 'string' && d.name.trim())
-          .map((d, i) => {
-            let id = typeof d.id === 'string' && d.id.trim() ? d.id.trim() : `d${i + 1}`;
-            while (seenDishIds.has(id)) id += '_';
-            seenDishIds.add(id);
-            return { id, name: d.name.trim().slice(0, 48) };
-          })
-      : fallback.dishes;
-
-    const validDishIds = new Set(dishes.map((d) => d.id));
-    const validPairIds = new Set(pairs.map((p) => p.id));
-
-    const usedDishIds = new Set();
-    let nights = Array.isArray(raw.nights)
-      ? raw.nights
-          .filter((n) => n && typeof n === 'object')
-          .map((n, idx) => {
-            const pairId = validPairIds.has(n.pairId) ? n.pairId : pairs[idx % pairs.length].id;
-            let dishId = typeof n.dishId === 'string' && validDishIds.has(n.dishId) ? n.dishId : null;
-            if (dishId && usedDishIds.has(dishId)) {
-              dishId = null;
-            } else if (dishId) {
-              usedDishIds.add(dishId);
-            }
-            const label =
-              typeof n.label === 'string' && n.label.trim()
-                ? n.label.trim().slice(0, 22)
-                : `VEČER ${String(idx + 1).padStart(2, '0')}`;
-            const id = typeof n.id === 'string' && n.id.trim() ? n.id.trim() : `n${idx + 1}`;
-            return { id, label, pairId, dishId };
-          })
-      : fallback.nights;
-
-    if (nights.length === 0) {
-      nights = fallback.nights;
-    }
-
-    for (const n of nights) {
-      if (n.dishId) {
-        const pair = pairs.find((p) => p.id === n.pairId);
-        if (pair) pair.hasSpun = true;
-      }
-    }
-
-    return {
-      pairs,
-      dishes,
-      nights,
-      roundSeed:
-        typeof raw.roundSeed === 'string' && raw.roundSeed.trim()
-          ? raw.roundSeed.trim().slice(0, 40)
-          : DEFAULT_ROUND_SEED,
-      soundOn: typeof raw.soundOn === 'boolean' ? raw.soundOn : true
-    };
-  }
-
-  function packCompactState(st) {
-    return {
-      r: st.roundSeed || DEFAULT_ROUND_SEED,
-      p: st.pairs.map((x) => [x.name, x.hasSpun ? 1 : 0]),
-      d: st.dishes.map((x) => [x.id, x.name]),
-      n: st.nights.map((x) => [x.id, x.label, x.pairId, x.dishId || ''])
-    };
-  }
-
-  function unpackCompactState(compact) {
-    if (!compact || typeof compact !== 'object') return null;
-    if (Array.isArray(compact.p) && Array.isArray(compact.d) && Array.isArray(compact.n)) {
-      return sanitizeState({
-        roundSeed: typeof compact.r === 'string' ? compact.r : DEFAULT_ROUND_SEED,
-        pairs: compact.p.map((item, idx) => {
-          const id = PAIR_META[idx]?.id || `p${idx + 1}`;
-          if (Array.isArray(item)) {
-            return { id, name: item[0], hasSpun: Boolean(item[1]) };
-          }
-          return { id, name: String(item), hasSpun: false };
-        }),
-        dishes: compact.d.map((item) => ({ id: item[0], name: item[1] })),
-        nights: compact.n.map((item) => ({
-          id: item[0],
-          label: item[1],
-          pairId: item[2],
-          dishId: item[3] || null
-        }))
-      });
-    }
-    return sanitizeState(compact);
-  }
-
-  function encodeStateToHash(st) {
-    try {
-      return HASH_PREFIX + utf8ToBase64Url(JSON.stringify(packCompactState(st)));
-    } catch {
-      return '';
-    }
-  }
-
-  function decodeStateFromHash(hash) {
-    if (!hash || !hash.startsWith(HASH_PREFIX)) return null;
-    try {
-      const json = base64UrlToUtf8(hash.slice(HASH_PREFIX.length));
-      return unpackCompactState(JSON.parse(json));
-    } catch {
-      return null;
-    }
-  }
-
-  // ===========================
-  // AUSTRIA × CZECHIA FOLK AUDIO ENGINE (Web Audio API)
+  // AUSTRIA × CZECHIA FOLK AUDIO ENGINE
   // ===========================
   let audioCtx = null;
+  let soundOn = true;
+  try {
+    const savedSound = localStorage.getItem(SOUND_PREF);
+    if (savedSound === 'false') soundOn = false;
+  } catch {
+    // Ignore
+  }
 
   function ensureAudioCtx() {
-    if (!state.soundOn) return null;
+    if (!soundOn) return null;
     if (!audioCtx) {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextClass) return null;
@@ -365,19 +166,15 @@
     const osc = ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
-
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(freq, startTime);
-
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(Math.min(3400, freq * 3.8), startTime);
     filter.frequency.exponentialRampToValueAtTime(Math.max(480, freq * 1.6), startTime + duration);
-
     gain.gain.setValueAtTime(0.001, startTime);
     gain.gain.linearRampToValueAtTime(vol, startTime + 0.025);
     gain.gain.setValueAtTime(vol * 0.85, startTime + Math.max(0.03, duration - 0.05));
     gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
-
     osc.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
@@ -390,19 +187,15 @@
       const osc = ctx.createOscillator();
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
-
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(freq, startTime);
       osc.detune.setValueAtTime(cents, startTime);
-
       filter.type = 'bandpass';
       filter.frequency.setValueAtTime(freq * 1.9, startTime);
       filter.Q.setValueAtTime(1.4, startTime);
-
       gain.gain.setValueAtTime(0.001, startTime);
       gain.gain.linearRampToValueAtTime(vol, startTime + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
-
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(ctx.destination);
@@ -415,17 +208,13 @@
     const osc = ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
-
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, startTime);
-
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(320, startTime);
-
     gain.gain.setValueAtTime(0.001, startTime);
     gain.gain.linearRampToValueAtTime(0.24, startTime + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
-
     osc.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
@@ -433,94 +222,56 @@
     osc.stop(startTime + duration + 0.02);
   }
 
-  // 🎺 Živijó / Hoch soll sie leben!
   function playZivijoFanfare() {
     const ctx = ensureAudioCtx();
     if (!ctx) return;
     const now = ctx.currentTime + 0.02;
     const beat = 0.19;
-
-    const melody = [
-      [261.63, 0, 0.9],
-      [349.23, 1, 1.0],
-      [392.00, 2, 0.9],
-      [440.00, 3, 1.5],
-      [392.00, 4.6, 0.7],
-      [440.00, 5.4, 0.7],
-      [466.16, 6.2, 0.9],
-      [523.25, 7.2, 1.2],
-      [698.46, 8.6, 2.4]
-    ];
-    melody.forEach(([f, b, d]) => {
+    [
+      [261.63, 0, 0.9], [349.23, 1, 1.0], [392.00, 2, 0.9], [440.00, 3, 1.5],
+      [392.00, 4.6, 0.7], [440.00, 5.4, 0.7], [466.16, 6.2, 0.9], [523.25, 7.2, 1.2], [698.46, 8.6, 2.4]
+    ].forEach(([f, b, d]) => {
       scheduleBrassNote(ctx, f, now + b * beat, d * beat, 0.13);
       scheduleBrassNote(ctx, f * 1.25, now + b * beat, d * beat, 0.055);
     });
-
-    [
-      [87.31, 1],
-      [130.81, 3],
-      [87.31, 5],
-      [130.81, 7],
-      [87.31, 8.6]
-    ].forEach(([f, b]) => scheduleTubaBeat(ctx, f, now + b * beat, 0.28));
+    [[87.31, 1], [130.81, 3], [87.31, 5], [130.81, 7], [87.31, 8.6]].forEach(([f, b]) =>
+      scheduleTubaBeat(ctx, f, now + b * beat, 0.28)
+    );
   }
 
-  // 🪗 Alpen-Polka / Heligonka
   function playAlpenPolka() {
     const ctx = ensureAudioCtx();
     if (!ctx) return;
     const now = ctx.currentTime + 0.02;
     const step = 0.145;
-
-    const notes = [
-      [392.00, 0, 1],
-      [493.88, 1, 1],
-      [587.33, 2, 1],
-      [659.25, 3, 1],
-      [587.33, 4, 1],
-      [493.88, 5, 1],
-      [523.25, 6, 1],
-      [587.33, 7, 1],
-      [783.99, 8, 2.5]
-    ];
-    notes.forEach(([f, s, d]) => scheduleAccordionNote(ctx, f, now + s * step, d * step * 0.95, 0.095));
-
     [
-      [98.0, 0],
-      [146.83, 2],
-      [98.0, 4],
-      [146.83, 6],
-      [98.0, 8]
-    ].forEach(([f, s]) => scheduleTubaBeat(ctx, f, now + s * step, 0.18));
+      [392.00, 0, 1], [493.88, 1, 1], [587.33, 2, 1], [659.25, 3, 1],
+      [587.33, 4, 1], [493.88, 5, 1], [523.25, 6, 1], [587.33, 7, 1], [783.99, 8, 2.5]
+    ].forEach(([f, s, d]) => scheduleAccordionNote(ctx, f, now + s * step, d * step * 0.95, 0.095));
+    [[98.0, 0], [146.83, 2], [98.0, 4], [146.83, 6], [98.0, 8]].forEach(([f, s]) =>
+      scheduleTubaBeat(ctx, f, now + s * step, 0.18)
+    );
   }
 
-  // 🐄 Alpský zvon (Alm-Glocke)
   function playAlpineCowbell(single = false) {
     const ctx = ensureAudioCtx();
     if (!ctx) return;
     const hits = single ? [0] : [0, 0.22];
     const now = ctx.currentTime + 0.01;
-
     hits.forEach((offset, idx) => {
       const t = now + offset;
       const pitchShift = idx === 1 ? 1.07 : 1.0;
-      const freqs = [545 * pitchShift, 815 * pitchShift, 1140 * pitchShift];
-
-      freqs.forEach((f, i) => {
+      [545 * pitchShift, 815 * pitchShift, 1140 * pitchShift].forEach((f, i) => {
         const osc = ctx.createOscillator();
         const bp = ctx.createBiquadFilter();
         const gain = ctx.createGain();
         osc.type = i === 0 ? 'square' : 'triangle';
         osc.frequency.setValueAtTime(f, t);
-
         bp.type = 'bandpass';
         bp.frequency.setValueAtTime(f, t);
         bp.Q.setValueAtTime(5.5, t);
-
-        const amp = i === 0 ? 0.16 : 0.09;
-        gain.gain.setValueAtTime(amp, t);
+        gain.gain.setValueAtTime(i === 0 ? 0.16 : 0.09, t);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-
         osc.connect(bp);
         bp.connect(gain);
         gain.connect(ctx.destination);
@@ -530,13 +281,11 @@
     });
   }
 
-  // 🍺 Ťuknutí půllitrů (Na zdraví & Prost!)
   function playBeerCheers(quick = false) {
     const ctx = ensureAudioCtx();
     if (!ctx) return;
     const now = ctx.currentTime + 0.01;
     const clinks = quick ? [0] : [0, 0.13];
-
     clinks.forEach((offset, idx) => {
       const t = now + offset;
       const mult = idx === 1 ? 1.12 : 1.0;
@@ -545,32 +294,25 @@
         const gain = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(f, t);
-
         gain.gain.setValueAtTime(i === 0 ? 0.14 : 0.06, t);
         gain.gain.exponentialRampToValueAtTime(0.0008, t + (i === 0 ? 0.34 : 0.18));
-
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(t);
         osc.stop(t + 0.36);
       });
     });
-
     if (!quick) {
       [392.0, 493.88, 587.33].forEach((f) => scheduleAccordionNote(ctx, f, now + 0.24, 0.42, 0.06));
     }
   }
 
-  // 🏔️ Alpské přivítání po přihlášení
   function playCheckinJodel() {
     const ctx = ensureAudioCtx();
     if (!ctx) return;
     const now = ctx.currentTime + 0.01;
     [
-      [523.25, 0.0, 0.14],
-      [783.99, 0.11, 0.16],
-      [659.25, 0.24, 0.14],
-      [1046.5, 0.34, 0.32]
+      [523.25, 0.0, 0.14], [783.99, 0.11, 0.16], [659.25, 0.24, 0.14], [1046.5, 0.34, 0.32]
     ].forEach(([f, off, dur]) => scheduleAccordionNote(ctx, f, now + off, dur, 0.085));
   }
 
@@ -626,10 +368,7 @@
         life: 1
       });
     }
-
-    if (!confettiRaf) {
-      tickConfetti();
-    }
+    if (!confettiRaf) tickConfetti();
   }
 
   function tickConfetti() {
@@ -681,18 +420,23 @@
   }
 
   // ===========================
-  // STAV APLIKACE A DOM
+  // STAV APLIKACE & DOM
   // ===========================
-  let state = createDefaultState();
+  let state = createEmptyState();
   let currentPairId = null;
+  let serverConnected = false;
+  let prevAllApproved = false;
   let wheelRotation = 0;
   let isSpinning = false;
+  let frozenSpinSlices = null; // Snapshot of wheel slices during active spin so SSE never jolts animation
   let bulbTick = 0;
   let pointerTimeout = null;
   let toastTimeout = null;
-  let activeSpinRaf = null;
+  let eventSource = null;
 
   const els = {
+    wakeBanner: document.getElementById('wakeBanner'),
+    syncBadge: document.getElementById('syncBadge'),
     wheelAudio: document.getElementById('wheelAudio'),
     wheelCanvas: document.getElementById('wheelCanvas'),
     wheelCanvasWrap: document.getElementById('wheelCanvasWrap'),
@@ -709,13 +453,17 @@
     activeNightLabel: document.getElementById('activeNightLabel'),
     activePairLabel: document.getElementById('activePairLabel'),
     spinQuotaBadge: document.getElementById('spinQuotaBadge'),
+    approvalBox: document.getElementById('approvalBox'),
+    approvalHeading: document.getElementById('approvalHeading'),
+    approvalSub: document.getElementById('approvalSub'),
+    approveBtn: document.getElementById('approveBtn'),
+    approvalPills: document.getElementById('approvalPills'),
     prizeHud: document.getElementById('prizeHud'),
     prizeHudTime: document.getElementById('prizeHudTime'),
     prizeHudCaption: document.getElementById('prizeHudCaption'),
     prizeHudFill: document.getElementById('prizeHudFill'),
     skipToSlowdownBtn: document.getElementById('skipToSlowdownBtn'),
     nightsList: document.getElementById('nightsList'),
-    revealAllBtn: document.getElementById('revealAllBtn'),
     addNightBtn: document.getElementById('addNightBtn'),
     shufflePairsBtn: document.getElementById('shufflePairsBtn'),
     resetSpinsBtn: document.getElementById('resetSpinsBtn'),
@@ -725,8 +473,10 @@
     dishList: document.getElementById('dishList'),
     addDishForm: document.getElementById('addDishForm'),
     newDishInput: document.getElementById('newDishInput'),
+    addDishSubmitBtn: document.getElementById('addDishSubmitBtn'),
     dishPoolCount: document.getElementById('dishPoolCount'),
     dishUsedCount: document.getElementById('dishUsedCount'),
+    dishLockNote: document.getElementById('dishLockNote'),
     restoreDefaultDishesBtn: document.getElementById('restoreDefaultDishesBtn'),
     copyLinkBtn: document.getElementById('copyLinkBtn'),
     soundToggleBtn: document.getElementById('soundToggleBtn'),
@@ -740,21 +490,146 @@
     winnerForText: document.getElementById('winnerForText'),
     winnerDishTitle: document.getElementById('winnerDishTitle'),
     winnerQuote: document.getElementById('winnerQuote'),
-    winnerCopyLinkBtn: document.getElementById('winnerCopyLinkBtn'),
     confirmWinnerBtn: document.getElementById('confirmWinnerBtn'),
-    syncModalBtn: document.getElementById('syncModalBtn'),
-    syncModal: document.getElementById('syncModal'),
-    closeSyncModalBtn: document.getElementById('closeSyncModalBtn'),
-    shareUrlField: document.getElementById('shareUrlField'),
-    copyShareUrlModalBtn: document.getElementById('copyShareUrlModalBtn'),
-    jsonStateArea: document.getElementById('jsonStateArea'),
-    importJsonBtn: document.getElementById('importJsonBtn'),
-    downloadJsonBtn: document.getElementById('downloadJsonBtn'),
-    factoryResetBtn: document.getElementById('factoryResetBtn'),
     toast: document.getElementById('toast')
   };
 
   const wCtx = els.wheelCanvas.getContext('2d');
+
+  // ===========================
+  // LIVE SERVER API CLIENT
+  // ===========================
+  function setSyncStatus(mode, text) {
+    els.syncBadge.textContent = text;
+    els.syncBadge.className = `sync-badge${mode ? ` is-${mode}` : ''}`;
+  }
+
+  async function apiPost(path, payload = {}) {
+    if (!API_BASE) {
+      showToast('Backend API URL není nastavena!');
+      return null;
+    }
+    try {
+      const res = await fetch(`${API_BASE}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || `Chyba serveru (${res.status})`);
+        return null;
+      }
+      if (data.state) {
+        applyServerState(data.state);
+      }
+      return data;
+    } catch {
+      showToast('Nepodařilo se spojit se serverem — zkus to za chvilku!');
+      return null;
+    }
+  }
+
+  function applyServerState(nextState) {
+    if (!nextState || typeof nextState !== 'object') return;
+    if (nextState.version && state.version && nextState.version < state.version) return;
+
+    const wasApproved = prevAllApproved;
+    const nowApproved = Boolean(nextState.allApproved);
+    prevAllApproved = nowApproved;
+
+    state = nextState;
+    serverConnected = true;
+    els.wakeBanner.hidden = true;
+    setSyncStatus('live', '🟢 ŽIVĚ PŘIPOJENO');
+
+    if (!wasApproved && nowApproved && !isSpinning) {
+      playAlpenPolka();
+      launchConfetti();
+      showToast('🎉 Všechny 4 dvojice schválily jídla — KOLO JE ODEMČENÉ!!');
+    }
+
+    renderAll();
+    if (!els.identityModal.hidden) {
+      renderCheckinList();
+    }
+  }
+
+  async function fetchInitialState() {
+    if (!API_BASE) {
+      setSyncStatus('offline', '⚠️ Chybí API URL');
+      renderAll();
+      if (!currentPairId) openIdentityModal();
+      return;
+    }
+
+    els.wakeBanner.hidden = false;
+    setSyncStatus('', '⏳ Budím server...');
+
+    const tryFetch = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/state`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        prevAllApproved = Boolean(data.allApproved);
+        applyServerState(data);
+        connectSSE();
+        if (!currentPairId) openIdentityModal();
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const ok = await tryFetch();
+    if (!ok) {
+      // Retry loop while Render free tier wakes up
+      const retryTimer = setInterval(async () => {
+        if (await tryFetch()) {
+          clearInterval(retryTimer);
+        }
+      }, 2500);
+    }
+  }
+
+  function connectSSE() {
+    if (!API_BASE || typeof EventSource === 'undefined') return;
+    if (eventSource) {
+      try {
+        eventSource.close();
+      } catch {
+        // Ignore
+      }
+    }
+    eventSource = new EventSource(`${API_BASE}/api/events`);
+    eventSource.onmessage = (evt) => {
+      try {
+        const parsed = JSON.parse(evt.data);
+        applyServerState(parsed);
+      } catch {
+        // Ignore
+      }
+    };
+    eventSource.onerror = () => {
+      setSyncStatus('', '🔄 Obnovuji spojení...');
+    };
+  }
+
+  // Gentle 5s backup sync poll in case a laptop proxy drops SSE silently
+  setInterval(async () => {
+    if (!API_BASE || !serverConnected) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/state`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.version !== state.version) {
+          applyServerState(data);
+        }
+      }
+    } catch {
+      // Silent retry
+    }
+  }, 5000);
 
   // ===========================
   // POMOCNÉ FUNKCE
@@ -765,7 +640,7 @@
     clearTimeout(toastTimeout);
     toastTimeout = setTimeout(() => {
       els.toast.hidden = true;
-    }, 3000);
+    }, 3200);
   }
 
   function formatMMSS(sec) {
@@ -798,9 +673,7 @@
   function getUsedDishMap() {
     const map = new Map();
     for (const night of state.nights) {
-      if (night.dishId) {
-        map.set(night.dishId, night);
-      }
+      if (night.dishId) map.set(night.dishId, night);
     }
     return map;
   }
@@ -829,14 +702,15 @@
     return state.nights.find((n) => !n.dishId) || state.nights[0] || null;
   }
 
+  function anySpinStarted() {
+    return state.pairs.some((p) => p.hasSpun || p.isSpinning) || state.nights.some((n) => Boolean(n.dishId));
+  }
+
   function saveIdentity(pairId) {
     currentPairId = pairId;
     try {
-      if (pairId) {
-        localStorage.setItem(IDENTITY_KEY, pairId);
-      } else {
-        localStorage.removeItem(IDENTITY_KEY);
-      }
+      if (pairId) localStorage.setItem(IDENTITY_PREF, pairId);
+      else localStorage.removeItem(IDENTITY_PREF);
     } catch {
       // Ignore
     }
@@ -844,37 +718,12 @@
 
   function loadIdentity() {
     try {
-      const saved = localStorage.getItem(IDENTITY_KEY);
-      if (saved && PAIR_META.some((m) => m.id === saved)) {
-        return saved;
-      }
+      const saved = localStorage.getItem(IDENTITY_PREF);
+      if (saved && PAIR_META.some((m) => m.id === saved)) return saved;
     } catch {
       // Ignore
     }
     return null;
-  }
-
-  function persistState({ updateHash = true } = {}) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore
-    }
-    if (updateHash) {
-      const hash = encodeStateToHash(state);
-      if (hash && window.location.hash !== hash) {
-        try {
-          window.history.replaceState(null, '', hash);
-        } catch {
-          // Ignore
-        }
-      }
-    }
-  }
-
-  function getShareableUrl() {
-    const base = window.location.href.split('#')[0];
-    return base + encodeStateToHash(state);
   }
 
   async function copyToClipboard(text, successMsg) {
@@ -895,7 +744,7 @@
   }
 
   // ===========================
-  // VYKRESLENÍ KOLA ŠTĚSTÍ
+  // VYKRESLENÍ KOLA
   // ===========================
   function getPointerSliceIndex(rotation, sliceCount) {
     if (sliceCount <= 0) return -1;
@@ -908,7 +757,6 @@
     const words = text.split(/\s+/);
     const lines = [];
     let current = '';
-
     for (const word of words) {
       const test = current ? `${current} ${word}` : word;
       if (ctx.measureText(test).width <= maxWidth) {
@@ -919,7 +767,6 @@
       }
     }
     if (current) lines.push(current);
-
     if (lines.length > maxLines) {
       const kept = lines.slice(0, maxLines);
       let last = kept[maxLines - 1];
@@ -954,7 +801,6 @@
     wCtx.fillStyle = '#FFFFAA';
     wCtx.fill();
 
-    // 24 žárovek kolem kola
     const bulbCount = 24;
     const bulbOrbit = outerR - rimWidth / 2 + 2;
     for (let i = 0; i < bulbCount; i++) {
@@ -979,9 +825,9 @@
       }
     }
 
-    const available = getAvailableDishes();
+    const slices = frozenSpinSlices || getAvailableDishes();
 
-    if (available.length === 0) {
+    if (slices.length === 0) {
       wCtx.beginPath();
       wCtx.arc(cx, cy, wheelR, 0, TWO_PI);
       wCtx.fillStyle = '#FFFFCC';
@@ -1002,11 +848,11 @@
       return;
     }
 
-    const count = available.length;
+    const count = slices.length;
     const arc = TWO_PI / count;
 
     for (let i = 0; i < count; i++) {
-      const dish = available[i];
+      const dish = slices[i];
       const startAngle = wheelRotation + i * arc;
       const endAngle = startAngle + arc;
       const palette = WHEEL_PALETTE[i % WHEEL_PALETTE.length];
@@ -1053,12 +899,10 @@
       wCtx.restore();
     }
 
-    // Kolíčky na okraji
     for (let i = 0; i < count; i++) {
       const pinAngle = wheelRotation + i * arc;
       const px = cx + Math.cos(pinAngle) * (wheelR - 5);
       const py = cy + Math.sin(pinAngle) * (wheelR - 5);
-
       wCtx.beginPath();
       wCtx.arc(px, py, 5.2, 0, TWO_PI);
       wCtx.fillStyle = '#FFFFFF';
@@ -1068,7 +912,6 @@
       wCtx.stroke();
     }
 
-    // Středový kruh
     wCtx.beginPath();
     wCtx.arc(cx, cy, 62, 0, TWO_PI);
     wCtx.fillStyle = '#FFFFAA';
@@ -1088,7 +931,7 @@
   }, 650);
 
   // ===========================
-  // ERIC ANDRE AUDIO-SYNCED TOČENÍ
+  // ATOMIC SERVER-BACKED SPIN + ERIC ANDRE AUDIO SYNC
   // ===========================
   function kickPointer(intensity = 1) {
     const deg = -(14 + Math.min(1, intensity) * 14);
@@ -1099,36 +942,13 @@
     }, 65);
   }
 
-  function finalizeSpinLock(pairId, targetNightId, winnerDish) {
-    const pair = getPair(pairId);
-    if (pair) {
-      pair.hasSpun = true;
-    }
-
-    let night = state.nights.find((n) => n.id === targetNightId);
-    if (!night) {
-      night = {
-        id: `n${Date.now().toString(36)}`,
-        label: `VEČER ${String(state.nights.length + 1).padStart(2, '0')}`,
-        pairId,
-        dishId: winnerDish.id
-      };
-      state.nights.push(night);
-    } else {
-      night.pairId = pairId;
-      night.dishId = winnerDish.id;
-    }
-
-    persistState();
-    renderAll();
-
-    els.tickerDish.textContent = `★ ZAMČENO: ${winnerDish.name}`;
-    openWinnerModal(night.id, winnerDish.id);
-    launchConfetti();
-  }
-
-  function startSpin() {
+  async function startSpin() {
     if (isSpinning) return;
+
+    if (!serverConnected) {
+      showToast('Počkej chvilku, až se probudí server na Renderu!');
+      return;
+    }
 
     if (!currentPairId) {
       openIdentityModal();
@@ -1136,30 +956,43 @@
       return;
     }
 
+    if (!state.allApproved) {
+      const count = state.pairs.filter((p) => p.approved).length;
+      showToast(`Nejdřív musí seznam jídel schválit všechny 4 dvojice! (${count}/4)`);
+      els.approvalBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
     if (hasPairSpun(currentPairId)) {
       const myPair = getPair(currentPairId);
-      showToast(`${myPair ? myPair.name : 'Vaše dvojice'} už svůj 1 pokus vyčerpala! Pošli odkaz dalším.`);
+      showToast(`${myPair ? myPair.name : 'Vaše dvojice'} už svůj 1 pokus vyčerpala!`);
       return;
     }
 
-    const available = getAvailableDishes();
-    if (available.length === 0) {
-      showToast('Na kole nezbylo žádné jídlo — nejdřív nějaké přidej!');
+    // Reserve atomically on the server BEFORE spinning!
+    isSpinning = true;
+    renderHeaderAndTarget();
+
+    const spinRes = await apiPost('/api/spin', { pairId: currentPairId });
+    if (!spinRes || !spinRes.dishId) {
+      isSpinning = false;
+      renderAll();
       return;
     }
 
-    const targetNight = getPairTargetNight(currentPairId);
-    if (!targetNight) return;
-
-    // Pick this pair's pre-dealt unique dish so simultaneous spins across 4 laptops NEVER overlap!
-    const dealMap = getSeededDealMap();
-    const dealtDishId = dealMap.get(currentPairId);
-    let winnerIdx = available.findIndex((d) => d.id === dealtDishId);
+    // Freeze visible slices for the duration of the animation (ensuring winnerDish is present)
+    const slices = getAvailableDishes();
+    let winnerIdx = slices.findIndex((d) => d.id === spinRes.dishId);
     if (winnerIdx === -1) {
-      winnerIdx = 0;
+      const d = getDish(spinRes.dishId) || { id: spinRes.dishId, name: spinRes.dishName };
+      slices.push(d);
+      winnerIdx = slices.length - 1;
     }
-    const winnerDish = available[winnerIdx];
-    const arc = TWO_PI / available.length;
+    frozenSpinSlices = slices;
+    const winnerDish = slices[winnerIdx];
+    const targetNightId = spinRes.nightId;
+
+    const arc = TWO_PI / slices.length;
     const interiorOffset = 0.24 + Math.random() * 0.52;
     const targetMod = (((-Math.PI / 2 - (winnerIdx + interiorOffset) * arc) % TWO_PI) + TWO_PI) % TWO_PI;
 
@@ -1171,9 +1004,6 @@
 
     const totalSpinAngle = BASE_SPIN_ANGLE + deltaMod;
     const angleScale = totalSpinAngle / BASE_SPIN_ANGLE;
-
-    isSpinning = true;
-    renderHeaderAndTarget();
 
     els.prizeHud.hidden = false;
     els.skipToSlowdownBtn.disabled = false;
@@ -1189,7 +1019,7 @@
     try {
       audio.pause();
       audio.currentTime = 0;
-      audio.muted = !state.soundOn;
+      audio.muted = !soundOn;
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
@@ -1202,16 +1032,14 @@
       fallbackStartMs = performance.now();
     }
 
-    let lastSliceIdx = getPointerSliceIndex(wheelRotation, available.length);
+    let lastSliceIdx = getPointerSliceIndex(wheelRotation, slices.length);
     let lastBulbMs = performance.now();
 
     function frame(now) {
       let t;
       if (usingAudioClock && !audio.error) {
         t = audio.currentTime;
-        if (audio.ended && t < T_SPIN_STOP) {
-          t = T_SPIN_STOP;
-        }
+        if (audio.ended && t < T_SPIN_STOP) t = T_SPIN_STOP;
       } else {
         const elapsedSec = (now - fallbackStartMs) / 1000;
         t = Math.min(T_SPIN_STOP, T_SPIN_STOP - 7.0 + elapsedSec);
@@ -1238,15 +1066,13 @@
         const speed = instantSpinSpeed(clampedT);
         const speedRatio = Math.min(1, speed / 22);
 
-        const currentIdx = getPointerSliceIndex(wheelRotation, available.length);
+        const currentIdx = getPointerSliceIndex(wheelRotation, slices.length);
         if (currentIdx !== lastSliceIdx) {
           lastSliceIdx = currentIdx;
           kickPointer(speedRatio);
-          if (!usingAudioClock) {
-            playFallbackPegClick(speedRatio);
-          }
-          if (available[currentIdx]) {
-            els.tickerDish.textContent = available[currentIdx].name;
+          if (!usingAudioClock) playFallbackPegClick(speedRatio);
+          if (slices[currentIdx]) {
+            els.tickerDish.textContent = slices[currentIdx].name;
           }
         }
 
@@ -1260,22 +1086,26 @@
       drawWheel();
 
       if (t < T_SPIN_STOP) {
-        activeSpinRaf = requestAnimationFrame(frame);
+        requestAnimationFrame(frame);
       } else {
-        activeSpinRaf = null;
         wheelRotation = (((startRotation + totalSpinAngle) % TWO_PI) + TWO_PI) % TWO_PI;
         drawWheel();
 
         isSpinning = false;
+        frozenSpinSlices = null;
         els.wheelCanvasWrap.classList.remove('is-hyped');
         els.skipToSlowdownBtn.disabled = true;
         els.prizeHudCaption.textContent = '😐 "I’ll just move to North Korea. Okay."';
+        els.tickerDish.textContent = `★ ZAMČENO: ${winnerDish.name}`;
 
-        finalizeSpinLock(currentPairId, targetNight.id, winnerDish);
+        // Reveal on server so all 4 laptops immediately show the dish!
+        apiPost('/api/reveal', { pairId: currentPairId });
+        openWinnerModal(targetNightId, winnerDish);
+        launchConfetti();
       }
     }
 
-    activeSpinRaf = requestAnimationFrame(frame);
+    requestAnimationFrame(frame);
   }
 
   els.wheelAudio.addEventListener('timeupdate', () => {
@@ -1289,9 +1119,7 @@
   });
 
   els.wheelAudio.addEventListener('ended', () => {
-    if (!isSpinning) {
-      els.prizeHud.hidden = true;
-    }
+    if (!isSpinning) els.prizeHud.hidden = true;
   });
 
   // ===========================
@@ -1327,28 +1155,22 @@
       const fields = document.createElement('div');
       fields.className = 'checkin-fields';
 
-      const nameInput = document.createElement('input');
-      nameInput.type = 'text';
-      nameInput.className = 'checkin-name-input';
-      nameInput.value = pair.name;
-      nameInput.maxLength = 36;
-      nameInput.placeholder = `Jména dvojice ${idx + 1}...`;
-      nameInput.setAttribute('aria-label', `Upravit jméno dvojice ${idx + 1}`);
-      nameInput.addEventListener('input', () => {
-        pair.name = nameInput.value.trim() || `Dvojice ${idx + 1}`;
-        persistState();
-        renderHeaderAndTarget();
-        renderNightsBoard();
-        renderPairs();
-      });
+      const nameEl = document.createElement('strong');
+      nameEl.textContent = pair.name;
 
       const statusLine = document.createElement('div');
       statusLine.className = `checkin-status-line${spun ? ' is-done' : ''}`;
-      statusLine.textContent = spun
-        ? `✓ ODTOČENO · ${lockedDish ? lockedDish.name : 'Jídlo zamčeno'}`
-        : `★ PŘIPRAVENO · 1 TOČENÍ VOLNÉ`;
+      if (pair.isSpinning) {
+        statusLine.textContent = '🎡 Právě točí...';
+      } else if (spun) {
+        statusLine.textContent = `✓ ODTOČENO · ${lockedDish ? lockedDish.name : 'Jídlo zamčeno'}`;
+      } else if (pair.approved) {
+        statusLine.textContent = '✅ Seznam jídel schválen · 1 točení volné';
+      } else {
+        statusLine.textContent = '⏳ Čeká na schválení seznamu jídel';
+      }
 
-      fields.appendChild(nameInput);
+      fields.appendChild(nameEl);
       fields.appendChild(statusLine);
 
       const pickBtn = document.createElement('button');
@@ -1356,18 +1178,14 @@
       pickBtn.className = `btn btn--mini ${spun ? 'btn--gray' : 'btn--cyan'}`;
       pickBtn.textContent = spun ? 'Zobrazit jako my' : 'To jsme my! →';
       pickBtn.addEventListener('click', () => {
-        if (nameInput.value.trim()) {
-          pair.name = nameInput.value.trim();
-        }
         saveIdentity(pair.id);
-        persistState();
         els.identityModal.hidden = true;
         renderAll();
         playCheckinJodel();
         showToast(
           spun
-            ? `Ahoj ${pair.name}! Vaše narozeninové točení už je zamčené.`
-            : `Ahoj ${pair.name}! Jste na řadě — máte 1 točení na kole!`
+            ? `Ahoj ${pair.name}! Vaše točení už je zamčené.`
+            : `Ahoj ${pair.name}! Zkontrolujte seznam jídel a klikněte na Schválit.`
         );
       });
 
@@ -1378,37 +1196,77 @@
     });
   }
 
-  function openWinnerModal(nightId, dishId) {
+  function openWinnerModal(nightId, dish) {
     const night = state.nights.find((n) => n.id === nightId);
-    const dish = getDish(dishId);
-    if (!night || !dish) return;
-    const pair = getPair(night.pairId);
-    const meta = getPairMeta(night.pairId);
+    const pair = getPair(currentPairId);
+    const meta = getPairMeta(currentPairId);
 
-    els.winnerForText.textContent = `${night.label} · ${meta.emblem} ${pair ? pair.name.toUpperCase() : ''}`;
+    els.winnerForText.textContent = `${night ? night.label : 'VEČER'} · ${meta.emblem} ${pair ? pair.name.toUpperCase() : ''}`;
     els.winnerDishTitle.textContent = dish.name;
     els.winnerQuote.textContent = '“I’ll just move to North Korea. Okay.”';
     els.winnerModal.hidden = false;
-    els.winnerCopyLinkBtn.focus();
+    els.confirmWinnerBtn.focus();
   }
 
   function closeWinnerModal() {
     els.winnerModal.hidden = true;
   }
 
-  function openSyncModal() {
-    els.shareUrlField.value = getShareableUrl();
-    els.jsonStateArea.value = JSON.stringify(state, null, 2);
-    els.syncModal.hidden = false;
-  }
-
-  function closeSyncModal() {
-    els.syncModal.hidden = true;
-  }
-
   // ===========================
   // VYKRESLENÍ UI
   // ===========================
+  function renderApprovalBox() {
+    const approvedCount = state.pairs.filter((p) => p.approved).length;
+    const total = state.pairs.length;
+    const allOk = Boolean(state.allApproved);
+    const started = anySpinStarted();
+    const myPair = currentPairId ? getPair(currentPairId) : null;
+
+    els.approvalBox.classList.toggle('is-ready', allOk);
+
+    if (allOk) {
+      els.approvalHeading.textContent = `✅ Seznam jídel schválen všemi (${approvedCount} / ${total}) — KOLO JE ODEMČENÉ!`;
+      els.approvalSub.innerHTML = started
+        ? 'Kolo už jede! Jídelníček je zamčený a všechny 4 dvojice můžou točit klidně najednou bez duplicit.'
+        : 'Všechny 4 dvojice souhlasí! Teď můžete všichni roztočit kolo (klidně ve stejnou vteřinu).';
+    } else {
+      els.approvalHeading.textContent = `📋 Krok 1: Všechny 4 dvojice musí schválit seznam jídel (${approvedCount} / ${total})`;
+      els.approvalSub.innerHTML =
+        'Nejdřív klidně dole přidejte/upravte jídla (všem se to mění živě!). Jakmile schválí všechny 4 dvojice, <b>kolo se odemkne pro všechny najednou</b>. Každá úprava jídel schválení vynuluje.';
+    }
+
+    // Approval pills for all 4 pairs
+    els.approvalPills.innerHTML = '';
+    state.pairs.forEach((p) => {
+      const pill = document.createElement('span');
+      pill.className = `approval-pill${p.approved ? ' is-approved' : ''}`;
+      pill.textContent = `${p.approved ? '✅' : '⏳'} ${p.name}`;
+      els.approvalPills.appendChild(pill);
+    });
+
+    // Action button for current pair
+    if (!serverConnected) {
+      els.approveBtn.disabled = true;
+      els.approveBtn.textContent = '⏳ Čekám na server...';
+    } else if (!myPair) {
+      els.approveBtn.disabled = false;
+      els.approveBtn.className = 'btn btn--big btn--yellow';
+      els.approveBtn.textContent = '👋 Nejdřív se přihlas';
+    } else if (started) {
+      els.approveBtn.disabled = true;
+      els.approveBtn.className = 'btn btn--big btn--gray';
+      els.approveBtn.textContent = '🔒 Schváleno (točí se)';
+    } else if (myPair.approved) {
+      els.approveBtn.disabled = false;
+      els.approveBtn.className = 'btn btn--big btn--gray';
+      els.approveBtn.textContent = `❌ Zrušit schválení (${myPair.name})`;
+    } else {
+      els.approveBtn.disabled = false;
+      els.approveBtn.className = 'btn btn--big btn--lime';
+      els.approveBtn.textContent = `✅ Schvalujeme jídla! (${myPair.name})`;
+    }
+  }
+
   function renderHeaderAndTarget() {
     const available = getAvailableDishes();
     els.remainingBadge.textContent = czechDishCount(available.length);
@@ -1417,6 +1275,7 @@
     const myMeta = currentPairId ? getPairMeta(currentPairId) : null;
     const mySpun = currentPairId ? hasPairSpun(currentPairId) : false;
     const myNight = currentPairId ? getPairTargetNight(currentPairId) : null;
+    const approvedCount = state.pairs.filter((p) => p.approved).length;
 
     if (myPair && myMeta) {
       els.identityPillName.textContent = `${myMeta.emblem} ${myPair.name}`;
@@ -1427,6 +1286,9 @@
       if (mySpun) {
         els.spinQuotaBadge.textContent = '✓ 0 / 1 TOČENÍ ZBÝVÁ';
         els.spinQuotaBadge.className = 'spin-quota-badge is-used';
+      } else if (!state.allApproved) {
+        els.spinQuotaBadge.textContent = `🔒 SCHVÁLENO ${approvedCount}/4`;
+        els.spinQuotaBadge.className = 'spin-quota-badge is-unclaimed';
       } else {
         els.spinQuotaBadge.textContent = '★ 1 / 1 TOČENÍ VOLNÉ';
         els.spinQuotaBadge.className = 'spin-quota-badge';
@@ -1440,8 +1302,8 @@
       els.spinQuotaBadge.className = 'spin-quota-badge is-unclaimed';
     }
 
-    els.soundToggleBtn.textContent = state.soundOn ? '🔊' : '🔇';
-    els.soundToggleBtn.setAttribute('aria-pressed', String(state.soundOn));
+    els.soundToggleBtn.textContent = soundOn ? '🔊' : '🔇';
+    els.soundToggleBtn.setAttribute('aria-pressed', String(soundOn));
 
     if (isSpinning) {
       els.spinBtn.disabled = true;
@@ -1450,13 +1312,20 @@
       els.spinBtnSub.textContent = 'TOČÍ SE';
       els.spinBtnSecondary.disabled = true;
       els.spinBtnSecondary.textContent = '🎡 KOLO SE TOČÍ...';
+    } else if (!serverConnected) {
+      els.spinBtn.disabled = true;
+      els.spinBtn.classList.remove('is-locked');
+      els.spinBtnTop.textContent = '⏳';
+      els.spinBtnSub.textContent = 'SERVER';
+      els.spinBtnSecondary.disabled = true;
+      els.spinBtnSecondary.textContent = '⏳ Budím server...';
     } else if (!myPair) {
       els.spinBtn.disabled = false;
       els.spinBtn.classList.remove('is-locked');
       els.spinBtnTop.textContent = 'KDO?';
       els.spinBtnSub.textContent = 'PŘIHLAS SE';
       els.spinBtnSecondary.disabled = false;
-      els.spinBtnSecondary.textContent = '⛷️ PŘIHLÁSIT SE A TOČIT';
+      els.spinBtnSecondary.textContent = '⛷️ PŘIHLÁSIT SE';
     } else if (mySpun) {
       els.spinBtn.disabled = true;
       els.spinBtn.classList.add('is-locked');
@@ -1466,16 +1335,22 @@
       els.spinBtnSecondary.textContent = '✓ VAŠE TOČENÍ JE ZAMČENÉ';
       const lockedNight = getPairLockedNight(currentPairId);
       const lockedDish = lockedNight && lockedNight.dishId ? getDish(lockedNight.dishId) : null;
-      if (lockedDish) {
-        els.tickerDish.textContent = `✓ Vaše jídlo: ${lockedDish.name}`;
-      }
+      if (lockedDish) els.tickerDish.textContent = `✓ Vaše jídlo: ${lockedDish.name}`;
+    } else if (!state.allApproved) {
+      els.spinBtn.disabled = true;
+      els.spinBtn.classList.remove('is-locked');
+      els.spinBtnTop.textContent = '🔒';
+      els.spinBtnSub.textContent = `SCHV. ${approvedCount}/4`;
+      els.spinBtnSecondary.disabled = true;
+      els.spinBtnSecondary.textContent = `🔒 Čeká se na schválení jídel (${approvedCount}/4)`;
+      els.tickerDish.textContent = `Schvalte seznam jídel (${approvedCount}/4), pak se kolo odemkne!`;
     } else if (available.length === 0) {
       els.spinBtn.disabled = true;
       els.spinBtn.classList.remove('is-locked');
       els.spinBtnTop.textContent = 'NIC';
       els.spinBtnSub.textContent = 'PŘIDEJ JÍDLO';
       els.spinBtnSecondary.disabled = true;
-      els.spinBtnSecondary.textContent = 'Přidej nejdřív nějaké jídlo';
+      els.spinBtnSecondary.textContent = 'Žádné volné jídlo';
     } else {
       els.spinBtn.disabled = false;
       els.spinBtn.classList.remove('is-locked');
@@ -1483,13 +1358,22 @@
       els.spinBtnSub.textContent = '1 POKUS!';
       els.spinBtnSecondary.disabled = false;
       els.spinBtnSecondary.textContent = '🎡 ROZTOČIT KOLO!!';
-      if (els.tickerDish.textContent.startsWith('Nejdřív') || els.tickerDish.textContent.startsWith('✓ Vaše jídlo')) {
-        els.tickerDish.textContent = `Jde se na to, ${myPair.name} — klikni na TOČ! (zvuk nahlas 🔊)`;
+      if (
+        els.tickerDish.textContent.startsWith('Nejdřív') ||
+        els.tickerDish.textContent.startsWith('Schvalte') ||
+        els.tickerDish.textContent.startsWith('✓ Vaše jídlo')
+      ) {
+        els.tickerDish.textContent = `Odemčeno! ${myPair.name}, klikněte na TOČ! (zvuk nahlas 🔊)`;
       }
     }
   }
 
   function renderNightsBoard() {
+    // Don't rebuild if user is currently editing a night label inside nightsList
+    if (document.activeElement && els.nightsList.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
+      return;
+    }
+
     els.nightsList.innerHTML = '';
 
     state.nights.forEach((night) => {
@@ -1500,20 +1384,6 @@
 
       const card = document.createElement('div');
       card.className = `night-card${isYours ? ' is-active is-yours' : ' is-other'}${dish ? ' is-done' : ''}`;
-      card.addEventListener('click', (e) => {
-        if (e.target.closest('input, select, button')) return;
-        if (!currentPairId) {
-          openIdentityModal();
-          return;
-        }
-        if (!isYours) {
-          showToast(`Tohle je večer pro ${pair.name} — klikni nahoře na [přepnout], pokud jste to vy!`);
-        } else if (hasPairSpun(currentPairId)) {
-          showToast('Váš 1 pokus už je zamčený!');
-        } else {
-          showToast('Jste na řadě! Klikni na TOČ! a roztoč kolo.');
-        }
-      });
 
       const top = document.createElement('div');
       top.className = 'night-card__top';
@@ -1525,11 +1395,7 @@
       labelInput.maxLength = 22;
       labelInput.setAttribute('aria-label', 'Název večera');
       labelInput.addEventListener('change', () => {
-        night.label = labelInput.value.trim() || 'VEČER';
-        labelInput.value = night.label;
-        persistState();
-        renderHeaderAndTarget();
-        renderDishes();
+        apiPost('/api/nights/label', { nightId: night.id, label: labelInput.value.trim() || 'VEČER' });
       });
 
       const controls = document.createElement('div');
@@ -1538,7 +1404,7 @@
       const select = document.createElement('select');
       select.className = 'pair-select';
       select.style.backgroundColor = meta.color;
-      select.disabled = Boolean(dish);
+      select.disabled = Boolean(dish || pair.isSpinning);
       select.setAttribute('aria-label', `Dvojice pro ${night.label}`);
       state.pairs.forEach((p) => {
         const pm = getPairMeta(p.id);
@@ -1549,9 +1415,7 @@
         select.appendChild(opt);
       });
       select.addEventListener('change', () => {
-        night.pairId = select.value;
-        persistState();
-        renderAll();
+        apiPost('/api/nights/pair', { nightId: night.id, pairId: select.value });
       });
       controls.appendChild(select);
 
@@ -1563,9 +1427,7 @@
         removeBtn.textContent = '×';
         removeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          state.nights = state.nights.filter((n) => n.id !== night.id);
-          persistState();
-          renderAll();
+          apiPost('/api/nights/remove', { nightId: night.id });
         });
         controls.appendChild(removeBtn);
       }
@@ -1588,12 +1450,19 @@
 
         slot.appendChild(dishNameEl);
         slot.appendChild(stamp);
+      } else if (pair.isSpinning) {
+        const spinBadge = document.createElement('span');
+        spinBadge.className = 'night-spinning-badge';
+        spinBadge.textContent = `🎡 ${pair.name} právě točí...`;
+        slot.appendChild(spinBadge);
       } else {
         const emptyEl = document.createElement('span');
         emptyEl.className = 'night-dish-empty';
-        emptyEl.textContent = isYours
-          ? 'VAŠE ŘADA — KLIKNI NA TOČIT!'
-          : `Čeká se, až si zatočí ${pair.name}...`;
+        if (!state.allApproved) {
+          emptyEl.textContent = pair.approved ? '✅ Schválili jídla — čeká se na ostatní' : '⏳ Čeká na schválení seznamu jídel';
+        } else {
+          emptyEl.textContent = isYours ? 'VAŠE ŘADA — KLIKNI NA TOČIT!' : `Čeká se, až si zatočí ${pair.name}...`;
+        }
         slot.appendChild(emptyEl);
       }
 
@@ -1608,6 +1477,11 @@
   }
 
   function renderPairs() {
+    // Avoid clobbering focused pair name input during SSE update
+    if (document.activeElement && els.pairsGrid.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
+      return;
+    }
+
     els.pairsGrid.innerHTML = '';
     state.pairs.forEach((pair, idx) => {
       const meta = getPairMeta(pair.id);
@@ -1632,25 +1506,26 @@
       input.maxLength = 36;
       input.placeholder = `Jména dvojice ${idx + 1}...`;
       input.setAttribute('aria-label', `Jméno dvojice ${idx + 1}`);
-
-      input.addEventListener('input', () => {
-        pair.name = input.value.trim() || `Dvojice ${idx + 1}`;
-        persistState();
-        renderHeaderAndTarget();
-        renderNightsBoard();
-      });
-
-      input.addEventListener('blur', () => {
-        if (!input.value.trim()) {
+      input.addEventListener('change', () => {
+        const cleaned = input.value.trim();
+        if (!cleaned) {
           input.value = pair.name;
+          return;
         }
+        apiPost('/api/pair/rename', { pairId: pair.id, name: cleaned });
       });
 
       const metaRow = document.createElement('div');
       metaRow.className = 'pair-card__meta';
       const statusBadge = document.createElement('span');
-      statusBadge.className = `pair-status-pill${spun ? ' is-done' : ''}`;
-      statusBadge.textContent = spun ? '✓ ODTOČENO' : '1 TOČENÍ';
+      statusBadge.className = `pair-status-pill${spun || pair.approved ? ' is-done' : ''}`;
+      statusBadge.textContent = pair.isSpinning
+        ? '🎡 TOČÍ...'
+        : spun
+        ? '✓ ODTOČENO'
+        : pair.approved
+        ? '✅ SCHVÁLENO'
+        : '⏳ NESCHVÁLENO';
 
       const claimLink = document.createElement('button');
       claimLink.type = 'button';
@@ -1675,6 +1550,18 @@
   }
 
   function renderDishes() {
+    if (document.activeElement && els.dishList.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
+      return;
+    }
+
+    const lockedForEditing = anySpinStarted();
+    els.newDishInput.disabled = lockedForEditing || !serverConnected;
+    els.addDishSubmitBtn.disabled = lockedForEditing || !serverConnected;
+    els.restoreDefaultDishesBtn.disabled = lockedForEditing || !serverConnected;
+    els.dishLockNote.textContent = lockedForEditing
+      ? '🔒 Už se točí — jídelníček je zamčený!'
+      : '(klikni na jídlo pro úpravu — jakákoli změna resetuje schválení)';
+
     els.dishList.innerHTML = '';
     const usedMap = getUsedDishMap();
     const availableCount = state.dishes.length - usedMap.size;
@@ -1698,18 +1585,16 @@
       input.className = 'dish-edit-input';
       input.value = dish.name;
       input.maxLength = 48;
-      input.disabled = Boolean(usedByNight);
+      input.disabled = Boolean(usedByNight || lockedForEditing);
       input.setAttribute('aria-label', `Upravit jídlo ${dish.name}`);
-      input.addEventListener('change', () => {
+      input.addEventListener('change', async () => {
         const cleaned = input.value.trim();
-        if (!cleaned) {
+        if (!cleaned || cleaned === dish.name) {
           input.value = dish.name;
           return;
         }
-        dish.name = cleaned;
-        persistState();
-        drawWheel();
-        renderNightsBoard();
+        const ok = await apiPost('/api/dishes/edit', { dishId: dish.id, name: cleaned });
+        if (ok) showToast(`Upraveno na „${cleaned}“ (schválení resetováno).`);
       });
 
       li.appendChild(swatch);
@@ -1720,17 +1605,16 @@
         tag.className = 'dish-status-tag';
         tag.textContent = usedByNight.label;
         li.appendChild(tag);
-      } else {
+      } else if (!lockedForEditing) {
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'dish-delete-btn';
         delBtn.title = 'Smazat jídlo';
         delBtn.textContent = '×';
-        delBtn.addEventListener('click', () => {
+        delBtn.addEventListener('click', async () => {
           if (isSpinning) return;
-          state.dishes = state.dishes.filter((d) => d.id !== dish.id);
-          persistState();
-          renderAll();
+          const ok = await apiPost('/api/dishes/delete', { dishId: dish.id });
+          if (ok) showToast(`Smazáno „${dish.name}“ (schválení resetováno).`);
         });
         li.appendChild(delBtn);
       }
@@ -1740,6 +1624,7 @@
   }
 
   function renderAll() {
+    renderApprovalBox();
     renderHeaderAndTarget();
     renderNightsBoard();
     renderPairs();
@@ -1752,6 +1637,25 @@
   // ===========================
   els.spinBtn.addEventListener('click', startSpin);
   els.spinBtnSecondary.addEventListener('click', startSpin);
+
+  els.approveBtn.addEventListener('click', async () => {
+    if (!currentPairId) {
+      openIdentityModal();
+      return;
+    }
+    const myPair = getPair(currentPairId);
+    if (!myPair) return;
+    const nextVal = !myPair.approved;
+    const ok = await apiPost('/api/approve', { pairId: currentPairId, approved: nextVal });
+    if (ok) {
+      if (nextVal) {
+        playBeerCheers(true);
+        showToast(`✅ ${myPair.name} schválili seznam jídel!`);
+      } else {
+        showToast(`❌ ${myPair.name} zrušili schválení.`);
+      }
+    }
+  });
 
   els.skipToSlowdownBtn.addEventListener('click', () => {
     if (!isSpinning) return;
@@ -1771,9 +1675,7 @@
   });
 
   els.identityModal.addEventListener('click', (e) => {
-    if (e.target === els.identityModal && currentPairId) {
-      closeIdentityModal();
-    }
+    if (e.target === els.identityModal && currentPairId) closeIdentityModal();
   });
 
   els.confirmWinnerBtn.addEventListener('click', () => {
@@ -1787,12 +1689,7 @@
     showToast('🎺 Živijó! Na zdraví & dobrou chuť!');
   });
 
-  els.winnerCopyLinkBtn.addEventListener('click', () => {
-    playAlpineCowbell(true);
-    copyToClipboard(getShareableUrl(), 'Odkaz zkopírován! Pošli ho do skupiny dalším.');
-  });
-
-  // Rakousko × Česko zvuky
+  // AT/CZ Zvuky
   els.sfxZivijoBtn.addEventListener('click', () => {
     playZivijoFanfare();
     launchConfetti();
@@ -1814,201 +1711,72 @@
     showToast('🍺 Na zdraví & Prost na Aničku a Josefínu!');
   });
 
-  els.revealAllBtn.addEventListener('click', () => {
-    if (isSpinning) return;
-    const allLocked = state.pairs.every((p) => hasPairSpun(p.id));
-    if (allLocked) {
-      showToast('Všechny 4 dvojice už jsou odhalené!');
-      return;
-    }
-    if (!window.confirm('Odhalit výsledky všech 4 dvojic na jídelníčku? (Zobrazí přesně ta jídla, která si ostatní vytočili / vytočí!)')) {
-      return;
-    }
-    const dealMap = getSeededDealMap();
-    state.pairs.forEach((pair) => {
-      const dishId = dealMap.get(pair.id);
-      if (!dishId) return;
-      pair.hasSpun = true;
-      let night = state.nights.find((n) => n.pairId === pair.id);
-      if (!night) {
-        night = state.nights.find((n) => !n.dishId);
-      }
-      if (night) {
-        night.pairId = pair.id;
-        night.dishId = dishId;
-      }
-    });
-    persistState();
-    renderAll();
-    playZivijoFanfare();
-    launchConfetti();
-    showToast('👀 Všechny 4 dvojice odhaleny — nula duplicit!');
-  });
-
-  els.addNightBtn.addEventListener('click', () => {
-    const nextNum = state.nights.length + 1;
-    const nextPair = state.pairs[(nextNum - 1) % state.pairs.length];
-    const newNight = {
-      id: `n${Date.now().toString(36)}`,
-      label: `VEČER ${String(nextNum).padStart(2, '0')}`,
-      pairId: nextPair.id,
-      dishId: null
-    };
-    state.nights.push(newNight);
-    persistState();
-    renderAll();
-    showToast(`Přidán ${newNight.label}!`);
-  });
-
+  els.addNightBtn.addEventListener('click', () => apiPost('/api/nights/add'));
   els.shufflePairsBtn.addEventListener('click', () => {
     if (isSpinning) return;
-    const slots = state.nights.map((n) => ({ pairId: n.pairId, dishId: n.dishId }));
-    for (let i = slots.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [slots[i], slots[j]] = [slots[j], slots[i]];
-    }
-    state.nights.forEach((night, idx) => {
-      night.pairId = slots[idx].pairId;
-      night.dishId = slots[idx].dishId;
+    apiPost('/api/nights/shuffle').then((ok) => {
+      if (ok) showToast('Pořadí večerů zamícháno!');
     });
-    persistState();
-    renderAll();
-    showToast('Pořadí večerů zamícháno (zamčená jídla zůstala svým dvojicím)!');
   });
 
-  els.resetSpinsBtn.addEventListener('click', () => {
+  els.resetSpinsBtn.addEventListener('click', async () => {
     if (isSpinning) return;
-    const anySpun = state.pairs.some((p) => hasPairSpun(p.id));
-    if (!anySpun) {
-      showToast('Všechny 4 dvojice mají svůj pokus stále volný.');
+    if (!window.confirm('Opravdu resetovat celé kolo pro všechny? Smažou se zamčená jídla i schválení (seznam jídel a dvojice zůstanou).')) {
       return;
     }
-    if (!window.confirm('Opravdu resetovat celé kolo? Smažou se zamčená jídla a všechny 4 dvojice dostanou zpět 1 točení.')) {
-      return;
+    const ok = await apiPost('/api/reset');
+    if (ok) {
+      els.wheelAudio.pause();
+      els.prizeHud.hidden = true;
+      els.tickerDish.textContent = 'Resetováno! Upravte jídla a znovu schvalte (0/4).';
+      showToast('Celé kolo resetováno pro všechny!');
     }
-    state.pairs.forEach((p) => {
-      p.hasSpun = false;
-    });
-    state.nights.forEach((n) => {
-      n.dishId = null;
-    });
-    state.roundSeed = `kolo-${Math.random().toString(36).slice(2, 8)}`;
-    els.wheelAudio.pause();
-    els.prizeHud.hidden = true;
-    persistState();
-    renderAll();
-    els.tickerDish.textContent = 'Nové losování připraveno! Pošli 🔗 odkaz ostatním, ať máte stejné kolo.';
-    showToast('Nové kolo připraveno — pošli odkaz ostatním!');
   });
 
-  els.addDishForm.addEventListener('submit', (e) => {
+  els.addDishForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (isSpinning) return;
     const raw = els.newDishInput.value.trim();
     if (!raw) return;
-
-    const exists = state.dishes.some((d) => d.name.toLowerCase() === raw.toLowerCase());
-    if (exists) {
-      showToast('Tohle jídlo už na seznamu je!');
-      return;
+    const ok = await apiPost('/api/dishes/add', { name: raw });
+    if (ok) {
+      els.newDishInput.value = '';
+      playBeerCheers(true);
+      showToast(`Přidáno „${raw}“ pro všechny (schválení resetováno)!`);
     }
-
-    state.dishes.push({
-      id: `d${Date.now().toString(36)}`,
-      name: raw.slice(0, 48)
-    });
-    els.newDishInput.value = '';
-    persistState();
-    renderAll();
-    playBeerCheers(true);
-    showToast(`Přidáno „${raw}“ na kolo!`);
   });
 
-  els.restoreDefaultDishesBtn.addEventListener('click', () => {
+  els.restoreDefaultDishesBtn.addEventListener('click', async () => {
     if (isSpinning) return;
-    const existingLower = new Set(state.dishes.map((d) => d.name.toLowerCase()));
-    let added = 0;
-    DEFAULT_DISH_NAMES.forEach((name, idx) => {
-      if (!existingLower.has(name.toLowerCase())) {
-        state.dishes.push({ id: `ds${Date.now().toString(36)}${idx}`, name });
-        added++;
-      }
-    });
-    if (added > 0) {
-      persistState();
-      renderAll();
+    const res = await apiPost('/api/dishes/restore');
+    if (res && res.added > 0) {
       playAlpenPolka();
-      showToast(`Přidáno ${added} rakouských a českých jídel!`);
-    } else {
-      showToast('Všechna AT/CZ jídla už na seznamu máš.');
+      showToast(`Přidáno ${res.added} AT/CZ jídel pro všechny!`);
+    } else if (res) {
+      showToast('Všechna AT/CZ jídla už na seznamu jsou.');
     }
   });
 
   els.copyLinkBtn.addEventListener('click', () => {
     playAlpineCowbell(true);
-    copyToClipboard(getShareableUrl(), 'Skupinový odkaz zkopírován — pošli ho do chatu!');
+    const cleanUrl = window.location.href.split('#')[0];
+    copyToClipboard(cleanUrl, 'Odkaz na stránku zkopírován — všem se vše synchronizuje živě!');
   });
 
   els.soundToggleBtn.addEventListener('click', () => {
-    state.soundOn = !state.soundOn;
-    els.wheelAudio.muted = !state.soundOn;
-    persistState({ updateHash: false });
-    renderHeaderAndTarget();
-    showToast(state.soundOn ? 'Zvuky zapnuty 🔊' : 'Zvuky ztlumeny 🔇');
-  });
-
-  // Záloha / Sdílení okno
-  els.syncModalBtn.addEventListener('click', openSyncModal);
-  els.closeSyncModalBtn.addEventListener('click', closeSyncModal);
-  els.syncModal.addEventListener('click', (e) => {
-    if (e.target === els.syncModal) closeSyncModal();
-  });
-
-  els.copyShareUrlModalBtn.addEventListener('click', () => {
-    copyToClipboard(els.shareUrlField.value, 'Skupinový odkaz zkopírován!');
-  });
-
-  els.importJsonBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    els.wheelAudio.muted = !soundOn;
     try {
-      const parsed = JSON.parse(els.jsonStateArea.value);
-      state = sanitizeState(parsed);
-      persistState();
-      renderAll();
-      closeSyncModal();
-      showToast('JSON stav načten!');
+      localStorage.setItem(SOUND_PREF, String(soundOn));
     } catch {
-      showToast('Neplatný JSON — zkontroluj prosím formát.');
+      // Ignore
     }
+    renderHeaderAndTarget();
+    showToast(soundOn ? 'Zvuky zapnuty 🔊' : 'Zvuky ztlumeny 🔇');
   });
 
-  els.downloadJsonBtn.addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'menu.json';
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Staženo menu.json!');
-  });
-
-  els.factoryResetBtn.addEventListener('click', () => {
-    if (!window.confirm('Resetovat dvojice, jídelníček, točení i přihlášení na výchozí stav?')) return;
-    state = createDefaultState();
-    saveIdentity(null);
-    els.wheelAudio.pause();
-    els.prizeHud.hidden = true;
-    persistState();
-    renderAll();
-    closeSyncModal();
-    openIdentityModal();
-    showToast('Vše resetováno na čerstvé narozeninové kolo.');
-  });
-
-  // Klávesové zkratky
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (!els.syncModal.hidden) closeSyncModal();
       if (!els.winnerModal.hidden) closeWinnerModal();
       if (!els.identityModal.hidden && currentPairId) closeIdentityModal();
       return;
@@ -2016,7 +1784,6 @@
     if (
       e.code === 'Space' &&
       els.winnerModal.hidden &&
-      els.syncModal.hidden &&
       els.identityModal.hidden &&
       !e.target.closest('input, textarea, select, button')
     ) {
@@ -2027,71 +1794,10 @@
 
   window.addEventListener('resize', resizeConfetti);
 
-  window.addEventListener('hashchange', () => {
-    const fromHash = decodeStateFromHash(window.location.hash);
-    if (fromHash) {
-      state = fromHash;
-      persistState({ updateHash: false });
-      renderAll();
-      showToast('Synchronizováno ze sdíleného odkazu!');
-    }
-  });
-
   // ===========================
-  // START APLIKACE
+  // START
   // ===========================
-  async function init() {
-    currentPairId = loadIdentity();
-
-    const fromHash = decodeStateFromHash(window.location.hash);
-    if (fromHash) {
-      state = fromHash;
-      persistState({ updateHash: false });
-      renderAll();
-      if (!currentPairId) {
-        openIdentityModal();
-      }
-      showToast('Načten sdílený narozeninový jídelníček!');
-      return;
-    }
-
-    let loadedLocal = false;
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        state = sanitizeState(JSON.parse(saved));
-        loadedLocal = true;
-      }
-    } catch {
-      // Ignore
-    }
-
-    if (loadedLocal) {
-      persistState({ updateHash: true });
-      renderAll();
-      if (!currentPairId) {
-        openIdentityModal();
-      }
-      return;
-    }
-
-    try {
-      const res = await fetch('./menu.json', { cache: 'no-store' });
-      if (res.ok) {
-        const json = await res.json();
-        state = sanitizeState(json);
-      }
-    } catch {
-      // No menu.json; use defaults
-    }
-
-    persistState({ updateHash: true });
-    renderAll();
-
-    if (!currentPairId) {
-      openIdentityModal();
-    }
-  }
-
-  init();
+  currentPairId = loadIdentity();
+  renderAll();
+  fetchInitialState();
 })();

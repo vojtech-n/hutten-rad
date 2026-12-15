@@ -932,6 +932,102 @@ body {
   margin-top: 6px;
 }
 
+.wake-banner {
+  background: #ffee00;
+  color: #111;
+  text-align: center;
+  padding: 7px 12px;
+  font-size: 13.5px;
+  font-weight: bold;
+  border-bottom: 3px dashed #cc5500;
+}
+
+.wake-banner[hidden] {
+  display: none;
+}
+
+.sync-badge {
+  font-size: 12px;
+  font-weight: bold;
+  padding: 3px 9px;
+  background: #fff3b0;
+  border: 2px solid #cc8800;
+}
+
+.sync-badge.is-live {
+  background: #b8ffbe;
+  border-color: #008822;
+  color: #005511;
+}
+
+.sync-badge.is-offline {
+  background: #ffd1d1;
+  border-color: #cc0000;
+  color: #880000;
+}
+
+/* ===========================
+   4-PAIR APPROVAL BOX
+   =========================== */
+.box--approval {
+  background: #fffbe0;
+  border: 4px dashed #ff6600;
+}
+
+.box--approval.is-ready {
+  background: #eaffea;
+  border: 4px solid #00aa44;
+}
+
+.approval-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.approval-top h2 {
+  margin: 0 0 4px;
+  font-size: 19px;
+  color: #cc4400;
+}
+
+.box--approval.is-ready .approval-top h2 {
+  color: #007722;
+}
+
+.approval-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.approval-pill {
+  font-size: 13px;
+  font-weight: bold;
+  padding: 4px 10px;
+  background: #fff;
+  border: 2px dashed #999;
+  color: #444;
+}
+
+.approval-pill.is-approved {
+  background: #88ff99;
+  border: 2px solid #008822;
+  color: #004411;
+}
+
+.night-spinning-badge {
+  font-size: 12px;
+  font-weight: bold;
+  background: #ffee00;
+  border: 2px dashed #cc5500;
+  color: #aa3300;
+  padding: 2px 8px;
+}
+
 .toast {
   position: fixed;
   bottom: 18px;

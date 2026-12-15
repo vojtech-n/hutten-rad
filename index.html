@@ -3,56 +3,235 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🚧 Maintenance in progress · HÜTTEN-RAD 3000</title>
-  <style>
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 20px;
-      font-family: "Comic Sans MS", "Chalkboard SE", Arial, sans-serif;
-      background-color: #d6f5ff;
-      background-image:
-        linear-gradient(90deg, rgba(255,255,255,0.55) 50%, transparent 50%),
-        linear-gradient(rgba(255,255,255,0.55) 50%, transparent 50%);
-      background-size: 36px 36px;
-      color: #111;
-    }
-    .card {
-      max-width: 540px;
-      text-align: center;
-      background: #ffffd6;
-      border: 5px ridge #ff00aa;
-      padding: 28px 24px;
-    }
-    h1 {
-      margin: 0 0 10px;
-      font-size: 30px;
-      color: #cc0000;
-    }
-    p {
-      margin: 8px 0;
-      font-size: 16px;
-      line-height: 1.5;
-    }
-    .tag {
-      display: inline-block;
-      margin-top: 12px;
-      background: #ffee00;
-      border: 2px dashed #cc6600;
-      padding: 5px 12px;
-      font-weight: bold;
-      font-size: 14px;
-    }
-  </style>
+  <title>🎂 HÜTTEN-RAD 3000!! Anička &amp; Josefína Geburtstag Kolo Štěstí 🇦🇹🇨🇿</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='52'%3E🎂%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="card">
-    <h1>🚧 Maintenance in progress 🚧</h1>
-    <p><b>Probíhá údržba!</b></p>
-    <p>Ladíme živou synchronizaci kola štěstí pro narozeniny Aničky &amp; Josefíny, aby všichni viděli stejný seznam jídel a nikdo neměl stejné jídlo.</p>
-    <div class="tag">🎂 Za chvilku jsme zpět · Stay tuned! ⛷️🍻</div>
+  <!-- Klasický studentský běžící nápis -->
+  <div class="top-marquee">
+    <div class="top-marquee__track">
+      🎂✨ VŠECHNO NEJLEPŠÍ &amp; ALLES GUTE ZUM GEBURTSTAG ANIČKO A JOSEFÍNO!! 🇦🇹❤️🇨🇿 ⛷️🍻 4 DVOJICE · NEJDŘÍV SCHVALTE JÍDLA · PAK TOČTE KLIDNĚ VŠICHNI NAJEDNOU · NULA DUPLICIT!! 🥨🔥 &nbsp;&nbsp;&nbsp; 🎂✨ VŠECHNO NEJLEPŠÍ &amp; ALLES GUTE ZUM GEBURTSTAG ANIČKO A JOSEFÍNO!! 🇦🇹❤️🇨🇿 ⛷️🍻 4 DVOJICE · NEJDŘÍV SCHVALTE JÍDLA · PAK TOČTE KLIDNĚ VŠICHNI NAJEDNOU · NULA DUPLICIT!! 🥨🔥
+    </div>
   </div>
+
+  <!-- Banner při probouzení Render serveru -->
+  <div class="wake-banner" id="wakeBanner" hidden>
+    ⏳ Budím server na Renderu (může to trvat ~15–25 s, jakmile naběhne, vše pojede živě)...
+  </div>
+
+  <div class="page-wrap">
+    <!-- JEDNODUCHÁ STUDENTSKÁ HLAVIČKA -->
+    <header class="site-header">
+      <div class="top-bar">
+        <button type="button" class="identity-pill" id="identityPillBtn">
+          👤 Přihlášeno jako: <strong id="identityPillName">zatím nikdo</strong> [přepnout]
+        </button>
+
+        <span class="sync-badge" id="syncBadge">⏳ Připojování...</span>
+        <span class="top-badge" id="remainingBadge">12 jídel na kole</span>
+
+        <div class="top-actions">
+          <button type="button" class="btn btn--yellow" id="copyLinkBtn">🔗 Zkopírovat odkaz</button>
+          <button type="button" class="btn btn--gray" id="soundToggleBtn" aria-pressed="true" title="Zapnout / Vypnout zvuk">🔊</button>
+        </div>
+      </div>
+
+      <div class="hero-wordart">
+        <span class="bouncer">🎂</span>
+        <div class="hero-wordart__center">
+          <h1 class="wordart-title">HÜTTEN-RAD 3000</h1>
+          <p class="wordart-sub">
+            🎉 <b>GEBURTSTAG SPECIÁL: ANIČKA &amp; JOSEFÍNA</b> 🎉<br />
+            <small>Rakousko × Česko kolo vaření — upravte společně jídla, všichni schvalte, pak točte (každej jednou, bez duplicit!)</small>
+          </p>
+        </div>
+        <span class="bouncer bouncer--delay">🍻</span>
+      </div>
+
+      <!-- Rakousko / Česko zvuková lišta -->
+      <div class="soundbar">
+        <span class="soundbar__label">🎵 AT/CZ Zvuky:</span>
+        <button type="button" class="btn btn--mini btn--yellow" id="sfxZivijoBtn">🎺 Živijó!</button>
+        <button type="button" class="btn btn--mini btn--pink" id="sfxAccordionBtn">🪗 Polka</button>
+        <button type="button" class="btn btn--mini btn--cyan" id="sfxCowbellBtn">🐄 Zvon</button>
+        <button type="button" class="btn btn--mini btn--lime" id="sfxCheersBtn">🍺 Na zdraví!</button>
+      </div>
+    </header>
+
+    <!-- KROK 1: SPOLEČNÉ SCHVÁLENÍ SEZNAMU JÍDEL (4/4) -->
+    <section class="box box--approval" id="approvalBox">
+      <div class="approval-top">
+        <div>
+          <h2 id="approvalHeading">📋 Krok 1: Všechny 4 dvojice musí schválit seznam jídel (0 / 4)</h2>
+          <p class="small-note" id="approvalSub">
+            Nejdřív klidně dole přidejte/upravte jídla (všem se to mění živě!). Jakmile seznam schválí všechny 4 dvojice, <b>kolo se odemkne pro všechny najednou</b>. Každá úprava jídel schválení vynuluje.
+          </p>
+        </div>
+        <button type="button" class="btn btn--big btn--lime" id="approveBtn">
+          ✅ Schvalujeme seznam jídel!
+        </button>
+      </div>
+      <div class="approval-pills" id="approvalPills"></div>
+    </section>
+
+    <!-- HLAVNÍ OBSAH: KOLO + JÍDELNÍČEK -->
+    <main class="two-col">
+      <!-- KOLO ŠTĚSTÍ -->
+      <section class="box box--wheel">
+        <div class="target-strip" id="activeTargetBar">
+          <div class="active-target-pill" id="activeTargetPill">
+            <span id="activeNightLabel">VEČER 01</span>
+            <span>—</span>
+            <span id="activePairLabel">Nejdřív se přihlas!</span>
+          </div>
+          <span class="spin-quota-badge" id="spinQuotaBadge">ČEKÁ NA SCHVÁLENÍ</span>
+        </div>
+
+        <!-- Eric Andre Audio-Synced HUD -->
+        <div class="prize-hud" id="prizeHud" hidden>
+          <div class="prize-hud__top">
+            <span>📺 WHEEL OF PRIZES AUDIO</span>
+            <span id="prizeHudTime">00:00 / 01:03</span>
+          </div>
+          <div class="prize-hud__caption" id="prizeHudCaption">🔔 Oh, it's time for the Wheel of Prizes!</div>
+          <div class="prize-hud__bar-row">
+            <div class="prize-hud__track">
+              <div class="prize-hud__fill" id="prizeHudFill" style="width: 0%"></div>
+            </div>
+            <button type="button" class="btn btn--mini btn--yellow" id="skipToSlowdownBtn">⏩ Přeskočit na konec</button>
+          </div>
+        </div>
+
+        <div class="wheel-area">
+          <div class="wheel-pointer" id="wheelPointer" aria-hidden="true">🔻</div>
+          <div class="wheel-canvas-wrap" id="wheelCanvasWrap">
+            <canvas id="wheelCanvas" width="660" height="660" aria-label="Kolo štěstí na vaření"></canvas>
+            <button type="button" class="wheel-hub-btn" id="spinBtn">
+              <span id="spinBtnTop">TOČ!</span>
+              <small id="spinBtnSub">1 POKUS!</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="wheel-bottom">
+          <div class="ticker-box" id="wheelReadout" aria-live="polite">
+            Teď ukazuje na: <strong id="tickerDish">Nejdřív se přihlas!</strong>
+          </div>
+          <button type="button" class="btn btn--big btn--red" id="spinBtnSecondary">
+            🎡 ROZTOČIT KOLO!!
+          </button>
+        </div>
+      </section>
+
+      <!-- JÍDELNÍČEK -->
+      <section class="box box--board">
+        <div class="box-head">
+          <h2>📅 Kdo co vaří (Jídelníček živě)</h2>
+          <div class="box-head__btns">
+            <button type="button" class="btn btn--mini btn--gray" id="shufflePairsBtn">🔀 Zamíchat</button>
+            <button type="button" class="btn btn--mini btn--lime" id="addNightBtn">+ Večer</button>
+          </div>
+        </div>
+        <p class="small-note">Vše se ukládá na server živě. Každá dvojice má <b>1 točení</b> — i když kliknete všichni ve stejnou vteřinu, nikdy nedostanete stejné jídlo!</p>
+
+        <div class="nights-list" id="nightsList"></div>
+
+        <div class="board-footer">
+          <div class="progress-wrap">
+            <span id="boardProgressText">0 / 4 DVOJIC ODTOČENO</span>
+            <div class="progress-track">
+              <div class="progress-fill" id="boardProgressFill" style="width: 0%"></div>
+            </div>
+          </div>
+          <button type="button" class="btn btn--mini btn--danger" id="resetSpinsBtn">↺ Resetovat vše</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- SPODNÍ ČÁST: DVOJICE + SEZNAM JÍDEL -->
+    <section class="two-col">
+      <!-- 4 DVOJICE -->
+      <section class="box box--pairs">
+        <div class="box-head">
+          <h2>👥 4 Kuchařské dvojice</h2>
+          <span class="mini-tag">jména se sdílí všem živě</span>
+        </div>
+        <div class="pairs-grid" id="pairsGrid"></div>
+      </section>
+
+      <!-- SEZNAM JÍDEL -->
+      <section class="box box--dishes">
+        <div class="box-head">
+          <h2>🍲 Společný seznam jídel</h2>
+          <button type="button" class="btn btn--mini btn--yellow" id="restoreDefaultDishesBtn">🏔️ + AT/CZ Jídla</button>
+        </div>
+
+        <form class="add-dish-form" id="addDishForm">
+          <input
+            type="text"
+            id="newDishInput"
+            class="plain-input"
+            placeholder="Napiš jídlo (uvidí ho hned všichni)..."
+            maxlength="48"
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn--cyan" id="addDishSubmitBtn">+ Přidat</button>
+        </form>
+
+        <div class="dish-stats">
+          <span id="dishPoolCount">12 volných</span> ·
+          <span id="dishUsedCount">0 zabraných</span>
+          <small id="dishLockNote">(klikni na jídlo pro úpravu — resetuje schválení)</small>
+        </div>
+
+        <ul class="dish-list" id="dishList"></ul>
+      </section>
+    </section>
+
+    <!-- STUDENTSKÁ PATIČKA -->
+    <footer class="site-footer">
+      <div>🚧 Vyrobeno s ❤️, Comic Sansem &amp; 0 spánkem pro narozeniny Aničky a Josefíny 🎂🍻 🚧</div>
+      <div class="footer-sub">
+        Živá synchronizace bez kopírování odkazů · stačí všem poslat jednu adresu!
+        &nbsp;|&nbsp; <span class="counter">Návštěvníků: 000420</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- KONFETY -->
+  <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- KDO JSTE? PŘIHLAŠOVACÍ OKNO -->
+  <div class="modal-backdrop" id="identityModal" hidden role="dialog" aria-modal="true" aria-labelledby="identityModalTitle">
+    <div class="modal-box modal-box--checkin">
+      <h2 id="identityModalTitle">👋 Kdo jste??</h2>
+      <p class="small-note">Nejdřív vyberte vaši dvojici. Pak zkontrolujte a schvalte společný seznam jídel — a jakmile schválí všechny 4 dvojice, <b>každý má 1 točení!</b></p>
+      <div class="checkin-list" id="checkinList"></div>
+      <p class="checkin-tip">🔊 Než zatočíš, dej si zvuk na notebooku NAHLAS!!</p>
+    </div>
+  </div>
+
+  <!-- OKNO VÝSLEDKU -->
+  <div class="modal-backdrop" id="winnerModal" hidden role="dialog" aria-modal="true" aria-labelledby="winnerDishTitle">
+    <div class="modal-box modal-box--winner">
+      <div class="winner-banner">🎉 GEBURTSTAG VERDIKT!! 🎉</div>
+      <p class="winner-for" id="winnerForText">VEČER 01 · JOSEFÍNA + ŠIMON</p>
+      <h2 class="winner-dish" id="winnerDishTitle">Käsespätzle</h2>
+      <p class="winner-quote" id="winnerQuote">“I’ll just move to North Korea. Okay.”</p>
+      <p class="small-note">Uloženo na serveru!! Ostatní to už vidí živě na svých noteboocích a tohle jídlo zmizelo z kola.</p>
+      <div class="modal-btns">
+        <button type="button" class="btn btn--big btn--lime" id="confirmWinnerBtn">🍻 Na zdraví! Berem to</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Eric Andre Wheel of Prizes easter egg audio -->
+  <audio id="wheelAudio" src="assets/wheel-of-prizes.mp3" preload="auto"></audio>
+
+  <script src="app.js"></script>
 </body>
 </html>
