@@ -88,13 +88,12 @@
           <span class="spin-quota-badge" id="spinQuotaBadge">ČEKÁ NA SCHVÁLENÍ</span>
         </div>
 
-        <!-- Eric Andre Audio-Synced HUD -->
+        <!-- Průběh točení -->
         <div class="prize-hud" id="prizeHud" hidden>
           <div class="prize-hud__top">
-            <span>📺 WHEEL OF PRIZES AUDIO</span>
+            <span>🎡 KOLO SE TOČÍ...</span>
             <span id="prizeHudTime">00:00 / 01:03</span>
           </div>
-          <div class="prize-hud__caption" id="prizeHudCaption">🔔 Oh, it's time for the Wheel of Prizes!</div>
           <div class="prize-hud__bar-row">
             <div class="prize-hud__track">
               <div class="prize-hud__fill" id="prizeHudFill" style="width: 0%"></div>
@@ -218,7 +217,6 @@
       <div class="winner-banner">🎉 GEBURTSTAG VERDIKT!! 🎉</div>
       <p class="winner-for" id="winnerForText">VEČER 01 · JOSEFÍNA + ŠIMON</p>
       <h2 class="winner-dish" id="winnerDishTitle">Käsespätzle</h2>
-      <p class="winner-quote" id="winnerQuote">“I’ll just move to North Korea. Okay.”</p>
       <p class="small-note">Uloženo na serveru!! Ostatní to už vidí živě na svých noteboocích a tohle jídlo zmizelo z kola.</p>
       <div class="modal-btns">
         <button type="button" class="btn btn--big btn--lime" id="confirmWinnerBtn">🍻 Na zdraví! Berem to</button>
@@ -229,7 +227,7 @@
   <!-- TOAST -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <!-- Eric Andre Wheel of Prizes easter egg audio -->
+  <!-- Zvuk kola -->
   <audio id="wheelAudio" src="assets/wheel-of-prizes.mp3" preload="auto"></audio>
 
   <script src="app.js"></script>

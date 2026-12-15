@@ -10,25 +10,10 @@
   const SOUND_PREF = 'hutten_rad_sound_v1';
   const TWO_PI = Math.PI * 2;
 
-  // Eric Andre "Wheel of Prizes" exact timeline constants (seconds)
+  // Audio-synced spin timeline constants (seconds)
   const T_SPIN_START = 11.9;
-  const T_SPIN_STOP = 63.35; // Dead stop 0.2s right before "I'll just move to North Korea" (63.55s)
+  const T_SPIN_STOP = 63.35;
   const T_FINALE_JUMP = 55.0;
-
-  const PRIZE_CAPTIONS = [
-    { t: 0.0, text: '🔔 "Oh, it’s time for the Wheel of Prizes!"' },
-    { t: 3.6, text: '🎸 "ALL RIIIIIGHT!!"' },
-    { t: 6.8, text: '🔥 "YEAH! YEAH! YEAH! YEAH!"' },
-    { t: 9.8, text: '⚡ "Aaaand HERE WE GO!!"' },
-    { t: 12.0, text: '🌀 "YEAH!! YEAH!! YEAH!! YEAH!!"' },
-    { t: 28.0, text: '😵‍💫 "OHHH!! YEAH!! YEAH!! YEAH!!"' },
-    { t: 44.0, text: '🔥 "YES!! YES!! YES!!"' },
-    { t: 52.0, text: '⏳ Kolo zpomaluje... zatajte dech!' },
-    { t: 55.3, text: '🤞 "Come on... come on... come—"' },
-    { t: 58.0, text: '🎉 "YEAH!! YEAH YEAH YEAH YEAH!!"' },
-    { t: 62.0, text: '🤫 Už skoro stojí...' },
-    { t: 63.55, text: '😐 "I’ll just move to North Korea. Okay."' }
-  ];
 
   const SPEED_SEGMENTS = [
     { t0: 11.9, t1: 12.6, v0: 0.0, v1: 24.0, kind: 'linear' },
@@ -460,7 +445,6 @@
     approvalPills: document.getElementById('approvalPills'),
     prizeHud: document.getElementById('prizeHud'),
     prizeHudTime: document.getElementById('prizeHudTime'),
-    prizeHudCaption: document.getElementById('prizeHudCaption'),
     prizeHudFill: document.getElementById('prizeHudFill'),
     skipToSlowdownBtn: document.getElementById('skipToSlowdownBtn'),
     nightsList: document.getElementById('nightsList'),
@@ -489,7 +473,6 @@
     winnerModal: document.getElementById('winnerModal'),
     winnerForText: document.getElementById('winnerForText'),
     winnerDishTitle: document.getElementById('winnerDishTitle'),
-    winnerQuote: document.getElementById('winnerQuote'),
     confirmWinnerBtn: document.getElementById('confirmWinnerBtn'),
     toast: document.getElementById('toast')
   };
@@ -648,14 +631,6 @@
     const mm = String(Math.floor(s / 60)).padStart(2, '0');
     const ss = String(s % 60).padStart(2, '0');
     return `${mm}:${ss}`;
-  }
-
-  function getCaptionForTime(t) {
-    let caption = PRIZE_CAPTIONS[0].text;
-    for (const item of PRIZE_CAPTIONS) {
-      if (t >= item.t) caption = item.text;
-    }
-    return caption;
   }
 
   function getPairMeta(pairId) {
@@ -1007,10 +982,9 @@
 
     els.prizeHud.hidden = false;
     els.skipToSlowdownBtn.disabled = false;
-    els.prizeHudCaption.textContent = PRIZE_CAPTIONS[0].text;
     els.prizeHudTime.textContent = `00:00 / ${formatMMSS(T_SPIN_STOP)}`;
     els.prizeHudFill.style.width = '0%';
-    els.tickerDish.textContent = '🔔 OH, IT’S TIME FOR THE WHEEL OF PRIZES!';
+    els.tickerDish.textContent = '🎡 Kolo se rozjíždí...';
 
     const audio = els.wheelAudio;
     let usingAudioClock = true;
@@ -1048,7 +1022,6 @@
       const pct = Math.min(100, Math.max(0, (t / T_SPIN_STOP) * 100));
       els.prizeHudFill.style.width = `${pct.toFixed(1)}%`;
       els.prizeHudTime.textContent = `${formatMMSS(Math.min(t, T_SPIN_STOP))} / ${formatMMSS(T_SPIN_STOP)}`;
-      els.prizeHudCaption.textContent = getCaptionForTime(t);
 
       const hyped = (t >= 3.5 && t < 12.2) || (t >= 12.6 && t < 48.0);
       els.wheelCanvasWrap.classList.toggle('is-hyped', hyped);
@@ -1095,7 +1068,6 @@
         frozenSpinSlices = null;
         els.wheelCanvasWrap.classList.remove('is-hyped');
         els.skipToSlowdownBtn.disabled = true;
-        els.prizeHudCaption.textContent = '😐 "I’ll just move to North Korea. Okay."';
         els.tickerDish.textContent = `★ ZAMČENO: ${winnerDish.name}`;
 
         // Reveal on server so all 4 laptops immediately show the dish!
@@ -1107,16 +1079,6 @@
 
     requestAnimationFrame(frame);
   }
-
-  els.wheelAudio.addEventListener('timeupdate', () => {
-    const t = els.wheelAudio.currentTime;
-    if (!isSpinning && !els.wheelAudio.paused && t >= T_SPIN_STOP) {
-      els.prizeHudCaption.textContent = getCaptionForTime(t);
-      if (t >= 63.5) {
-        els.winnerQuote.textContent = '“I’ll just move to North Korea. Okay.”';
-      }
-    }
-  });
 
   els.wheelAudio.addEventListener('ended', () => {
     if (!isSpinning) els.prizeHud.hidden = true;
@@ -1203,7 +1165,6 @@
 
     els.winnerForText.textContent = `${night ? night.label : 'VEČER'} · ${meta.emblem} ${pair ? pair.name.toUpperCase() : ''}`;
     els.winnerDishTitle.textContent = dish.name;
-    els.winnerQuote.textContent = '“I’ll just move to North Korea. Okay.”';
     els.winnerModal.hidden = false;
     els.confirmWinnerBtn.focus();
   }
