@@ -108,11 +108,12 @@
         <div class="box-head">
           <h2>📅 Kdo co vaří (Jídelníček)</h2>
           <div class="box-head__btns">
+            <button type="button" class="btn btn--mini btn--yellow" id="revealAllBtn" title="Zobrazit vylosovaná jídla všech 4 dvojic">👀 Odhalit vše</button>
             <button type="button" class="btn btn--mini btn--gray" id="shufflePairsBtn">🔀 Zamíchat</button>
             <button type="button" class="btn btn--mini btn--lime" id="addNightBtn">+ Večer</button>
           </div>
         </div>
-        <p class="small-note">Každá dvojice má <b>jen 1 točení</b>. Vylosované jídlo hned zmizí z kola, ať nevaříme to samý!</p>
+        <p class="small-note">Každá dvojice má <b>jen 1 točení</b> a můžete točit <b>všichni najednou</b> — jídla jsou tajně rozdělena bez duplicit! Až všichni dotočí, klikni na <b>👀 Odhalit vše</b>.</p>
 
         <div class="nights-list" id="nightsList"></div>
 
@@ -161,7 +162,7 @@
         <div class="dish-stats">
           <span id="dishPoolCount">12 volných</span> ·
           <span id="dishUsedCount">0 zabraných</span>
-          <small>(klikni na jídlo pro úpravu)</small>
+          <small>(pokud upravíš jídla před točením, pošli pak 1× 🔗 odkaz ostatním)</small>
         </div>
 
         <ul class="dish-list" id="dishList"></ul>

@@ -1,8 +1,9 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'hutten_rad_state_v2';
+  const STORAGE_KEY = 'hutten_rad_state_v3';
   const IDENTITY_KEY = 'hutten_rad_identity_v2';
+  const DEFAULT_ROUND_SEED = 'anicka-josefina-2026';
   const HASH_PREFIX = '#s=';
   const TWO_PI = Math.PI * 2;
 
@@ -128,8 +129,63 @@
         { id: 'n3', label: 'VEČER 03', pairId: 'p3', dishId: null },
         { id: 'n4', label: 'VEČER 04', pairId: 'p4', dishId: null }
       ],
+      roundSeed: DEFAULT_ROUND_SEED,
       soundOn: true
     };
+  }
+
+  // Deterministic seeded shuffle (FNV-1a + Mulberry32) so all 4 laptops can spin
+  // at the exact same millisecond with ZERO backend and ZERO chance of same food!
+  function fnv1a32(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function getSeededDealMap() {
+    const deal = new Map();
+    const usedIds = new Set();
+
+    // 1. Respect any dishes already locked on the board
+    for (const night of state.nights) {
+      if (night.dishId && !deal.has(night.pairId)) {
+        deal.set(night.pairId, night.dishId);
+        usedIds.add(night.dishId);
+      }
+    }
+
+    // 2. Deterministically shuffle all dishes by (roundSeed + sorted dish IDs)
+    const sorted = [...state.dishes].sort((a, b) => a.id.localeCompare(b.id));
+    const rand = mulberry32(fnv1a32(`${state.roundSeed || DEFAULT_ROUND_SEED}|${sorted.map((d) => d.id).join(',')}`));
+    for (let i = sorted.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [sorted[i], sorted[j]] = [sorted[j], sorted[i]];
+    }
+
+    // 3. Assign each pair a guaranteed unique dish
+    const remaining = sorted.filter((d) => !usedIds.has(d.id));
+    let cursor = 0;
+    for (const pair of state.pairs) {
+      if (!deal.has(pair.id) && cursor < remaining.length) {
+        deal.set(pair.id, remaining[cursor].id);
+        usedIds.add(remaining[cursor].id);
+        cursor++;
+      }
+    }
+    return deal;
   }
 
   function czechDishCount(n) {
@@ -228,12 +284,17 @@
       pairs,
       dishes,
       nights,
+      roundSeed:
+        typeof raw.roundSeed === 'string' && raw.roundSeed.trim()
+          ? raw.roundSeed.trim().slice(0, 40)
+          : DEFAULT_ROUND_SEED,
       soundOn: typeof raw.soundOn === 'boolean' ? raw.soundOn : true
     };
   }
 
   function packCompactState(st) {
     return {
+      r: st.roundSeed || DEFAULT_ROUND_SEED,
       p: st.pairs.map((x) => [x.name, x.hasSpun ? 1 : 0]),
       d: st.dishes.map((x) => [x.id, x.name]),
       n: st.nights.map((x) => [x.id, x.label, x.pairId, x.dishId || ''])
@@ -244,6 +305,7 @@
     if (!compact || typeof compact !== 'object') return null;
     if (Array.isArray(compact.p) && Array.isArray(compact.d) && Array.isArray(compact.n)) {
       return sanitizeState({
+        roundSeed: typeof compact.r === 'string' ? compact.r : DEFAULT_ROUND_SEED,
         pairs: compact.p.map((item, idx) => {
           const id = PAIR_META[idx]?.id || `p${idx + 1}`;
           if (Array.isArray(item)) {
@@ -653,6 +715,7 @@
     prizeHudFill: document.getElementById('prizeHudFill'),
     skipToSlowdownBtn: document.getElementById('skipToSlowdownBtn'),
     nightsList: document.getElementById('nightsList'),
+    revealAllBtn: document.getElementById('revealAllBtn'),
     addNightBtn: document.getElementById('addNightBtn'),
     shufflePairsBtn: document.getElementById('shufflePairsBtn'),
     resetSpinsBtn: document.getElementById('resetSpinsBtn'),
@@ -1088,7 +1151,13 @@
     const targetNight = getPairTargetNight(currentPairId);
     if (!targetNight) return;
 
-    const winnerIdx = Math.floor(Math.random() * available.length);
+    // Pick this pair's pre-dealt unique dish so simultaneous spins across 4 laptops NEVER overlap!
+    const dealMap = getSeededDealMap();
+    const dealtDishId = dealMap.get(currentPairId);
+    let winnerIdx = available.findIndex((d) => d.id === dealtDishId);
+    if (winnerIdx === -1) {
+      winnerIdx = 0;
+    }
     const winnerDish = available[winnerIdx];
     const arc = TWO_PI / available.length;
     const interiorOffset = 0.24 + Math.random() * 0.52;
@@ -1745,6 +1814,37 @@
     showToast('🍺 Na zdraví & Prost na Aničku a Josefínu!');
   });
 
+  els.revealAllBtn.addEventListener('click', () => {
+    if (isSpinning) return;
+    const allLocked = state.pairs.every((p) => hasPairSpun(p.id));
+    if (allLocked) {
+      showToast('Všechny 4 dvojice už jsou odhalené!');
+      return;
+    }
+    if (!window.confirm('Odhalit výsledky všech 4 dvojic na jídelníčku? (Zobrazí přesně ta jídla, která si ostatní vytočili / vytočí!)')) {
+      return;
+    }
+    const dealMap = getSeededDealMap();
+    state.pairs.forEach((pair) => {
+      const dishId = dealMap.get(pair.id);
+      if (!dishId) return;
+      pair.hasSpun = true;
+      let night = state.nights.find((n) => n.pairId === pair.id);
+      if (!night) {
+        night = state.nights.find((n) => !n.dishId);
+      }
+      if (night) {
+        night.pairId = pair.id;
+        night.dishId = dishId;
+      }
+    });
+    persistState();
+    renderAll();
+    playZivijoFanfare();
+    launchConfetti();
+    showToast('👀 Všechny 4 dvojice odhaleny — nula duplicit!');
+  });
+
   els.addNightBtn.addEventListener('click', () => {
     const nextNum = state.nights.length + 1;
     const nextPair = state.pairs[(nextNum - 1) % state.pairs.length];
@@ -1792,12 +1892,13 @@
     state.nights.forEach((n) => {
       n.dishId = null;
     });
+    state.roundSeed = `kolo-${Math.random().toString(36).slice(2, 8)}`;
     els.wheelAudio.pause();
     els.prizeHud.hidden = true;
     persistState();
     renderAll();
-    els.tickerDish.textContent = 'Nové kolo! Všechny 4 dvojice můžou znovu točit.';
-    showToast('Resetováno — všechna jídla jsou zpět na kole!');
+    els.tickerDish.textContent = 'Nové losování připraveno! Pošli 🔗 odkaz ostatním, ať máte stejné kolo.';
+    showToast('Nové kolo připraveno — pošli odkaz ostatním!');
   });
 
   els.addDishForm.addEventListener('submit', (e) => {
