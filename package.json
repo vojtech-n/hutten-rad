@@ -1,0 +1,12 @@
+{
+  "name": "hutten-rad-api",
+  "version": "1.0.0",
+  "description": "Live atomic Node.js backend for HÜTTEN-RAD 3000 (Anička & Josefína Geburtstag)",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}
