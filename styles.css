@@ -1028,6 +1028,50 @@ body {
   padding: 2px 8px;
 }
 
+.meal-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.meal-tab {
+  flex: 1;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: bold;
+  padding: 6px 10px;
+  border: 2px outset #bbb;
+  background: #e8eef8;
+  color: #222;
+  cursor: pointer;
+}
+
+.meal-tab.is-active {
+  background: #ffee00;
+  border: 2px solid #cc6600;
+  color: #111;
+}
+
+.night-card.is-breakfast {
+  background: #fff8dc;
+  border-color: #ee9900;
+}
+
+.meal-type-btn {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: bold;
+  padding: 2px 7px;
+  border: 2px outset #ccc;
+  background: #fff3c4;
+  cursor: pointer;
+}
+
+.meal-type-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
 .toast {
   position: fixed;
   bottom: 18px;

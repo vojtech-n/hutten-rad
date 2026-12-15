@@ -132,7 +132,7 @@
             <button type="button" class="btn btn--mini btn--lime" id="addNightBtn">+ Večer</button>
           </div>
         </div>
-        <p class="small-note">Vše se ukládá na server živě. Každá dvojice má <b>1 točení</b> — i když kliknete všichni ve stejnou vteřinu, nikdy nedostanete stejné jídlo!</p>
+        <p class="small-note">3 večeře + 1 snídaně! Kdo má <b>SNÍDANI 🥐</b>, tomu se kolo automaticky přepne na snídaňové menu. Můžete točit všichni najednou bez duplicit!</p>
 
         <div class="nights-list" id="nightsList"></div>
 
@@ -163,7 +163,12 @@
       <section class="box box--dishes">
         <div class="box-head">
           <h2>🍲 Společný seznam jídel</h2>
-          <button type="button" class="btn btn--mini btn--yellow" id="restoreDefaultDishesBtn">🏔️ + AT/CZ Jídla</button>
+          <button type="button" class="btn btn--mini btn--yellow" id="restoreDefaultDishesBtn">🏔️ + Základní jídla</button>
+        </div>
+
+        <div class="meal-tabs" role="tablist">
+          <button type="button" class="meal-tab is-active" id="tabDinnerBtn" role="tab" aria-selected="true">🍲 Večeře (12)</button>
+          <button type="button" class="meal-tab" id="tabBreakfastBtn" role="tab" aria-selected="false">🥐 Snídaně (8)</button>
         </div>
 
         <form class="add-dish-form" id="addDishForm">
@@ -171,7 +176,7 @@
             type="text"
             id="newDishInput"
             class="plain-input"
-            placeholder="Napiš jídlo (uvidí ho hned všichni)..."
+            placeholder="Přidat večeři (uvidí ji hned všichni)..."
             maxlength="48"
             autocomplete="off"
           />

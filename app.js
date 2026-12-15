@@ -106,12 +106,12 @@
         { id: 'p3', name: 'Klárka + Tomáš', hasSpun: false, approved: false, isSpinning: false },
         { id: 'p4', name: 'Anička + Vojtěch', hasSpun: false, approved: false, isSpinning: false }
       ],
-      dishes: DEFAULT_DISH_NAMES.map((name, idx) => ({ id: `d${idx + 1}`, name })),
+      dishes: DEFAULT_DISH_NAMES.map((name, idx) => ({ id: `d${idx + 1}`, name, mealType: 'dinner' })),
       nights: [
-        { id: 'n1', label: 'VEČER 01', pairId: 'p1', dishId: null },
-        { id: 'n2', label: 'VEČER 02', pairId: 'p2', dishId: null },
-        { id: 'n3', label: 'VEČER 03', pairId: 'p3', dishId: null },
-        { id: 'n4', label: 'VEČER 04', pairId: 'p4', dishId: null }
+        { id: 'n1', label: 'VEČER 01', mealType: 'dinner', pairId: 'p1', dishId: null },
+        { id: 'n2', label: 'VEČER 02', mealType: 'dinner', pairId: 'p2', dishId: null },
+        { id: 'n3', label: 'VEČER 03', mealType: 'dinner', pairId: 'p3', dishId: null },
+        { id: 'n4', label: 'SNÍDANĚ 🥐', mealType: 'breakfast', pairId: 'p4', dishId: null }
       ]
     };
   }
@@ -409,6 +409,7 @@
   // ===========================
   let state = createEmptyState();
   let currentPairId = null;
+  let activeMealTab = 'dinner';
   let serverConnected = false;
   let prevAllApproved = false;
   let wheelRotation = 0;
@@ -454,6 +455,8 @@
     boardProgressText: document.getElementById('boardProgressText'),
     boardProgressFill: document.getElementById('boardProgressFill'),
     pairsGrid: document.getElementById('pairsGrid'),
+    tabDinnerBtn: document.getElementById('tabDinnerBtn'),
+    tabBreakfastBtn: document.getElementById('tabBreakfastBtn'),
     dishList: document.getElementById('dishList'),
     addDishForm: document.getElementById('addDishForm'),
     newDishInput: document.getElementById('newDishInput'),
@@ -653,9 +656,18 @@
     return map;
   }
 
-  function getAvailableDishes() {
+  function getActiveWheelMealType() {
+    if (currentPairId) {
+      const target = getPairTargetNight(currentPairId);
+      if (target && target.mealType === 'breakfast') return 'breakfast';
+      if (target) return 'dinner';
+    }
+    return activeMealTab;
+  }
+
+  function getAvailableDishes(mealType = getActiveWheelMealType()) {
     const used = getUsedDishMap();
-    return state.dishes.filter((d) => !used.has(d.id));
+    return state.dishes.filter((d) => (d.mealType || 'dinner') === mealType && !used.has(d.id));
   }
 
   function getPairLockedNight(pairId) {
@@ -956,7 +968,8 @@
     }
 
     // Freeze visible slices for the duration of the animation (ensuring winnerDish is present)
-    const slices = getAvailableDishes();
+    const spinMealType = spinRes.mealType || getActiveWheelMealType();
+    const slices = getAvailableDishes(spinMealType);
     let winnerIdx = slices.findIndex((d) => d.id === spinRes.dishId);
     if (winnerIdx === -1) {
       const d = getDish(spinRes.dishId) || { id: spinRes.dishId, name: spinRes.dishName };
@@ -1229,8 +1242,10 @@
   }
 
   function renderHeaderAndTarget() {
-    const available = getAvailableDishes();
-    els.remainingBadge.textContent = czechDishCount(available.length);
+    const wheelMeal = getActiveWheelMealType();
+    const available = getAvailableDishes(wheelMeal);
+    const mealTag = wheelMeal === 'breakfast' ? '🥐 Snídaně: ' : '🍲 Večeře: ';
+    els.remainingBadge.textContent = `${mealTag}${czechDishCount(available.length)}`;
 
     const myPair = currentPairId ? getPair(currentPairId) : null;
     const myMeta = currentPairId ? getPairMeta(currentPairId) : null;
@@ -1344,7 +1359,8 @@
       const isYours = pair.id === currentPairId;
 
       const card = document.createElement('div');
-      card.className = `night-card${isYours ? ' is-active is-yours' : ' is-other'}${dish ? ' is-done' : ''}`;
+      const isBreakfast = night.mealType === 'breakfast';
+      card.className = `night-card${isYours ? ' is-active is-yours' : ' is-other'}${dish ? ' is-done' : ''}${isBreakfast ? ' is-breakfast' : ''}`;
 
       const top = document.createElement('div');
       top.className = 'night-card__top';
@@ -1354,13 +1370,28 @@
       labelInput.className = 'night-title-input';
       labelInput.value = night.label;
       labelInput.maxLength = 22;
-      labelInput.setAttribute('aria-label', 'Název večera');
+      labelInput.setAttribute('aria-label', 'Název slotu');
       labelInput.addEventListener('change', () => {
         apiPost('/api/nights/label', { nightId: night.id, label: labelInput.value.trim() || 'VEČER' });
       });
 
       const controls = document.createElement('div');
       controls.className = 'night-card__controls';
+
+      const mealTypeBtn = document.createElement('button');
+      mealTypeBtn.type = 'button';
+      mealTypeBtn.className = 'meal-type-btn';
+      mealTypeBtn.disabled = Boolean(dish || anySpinStarted());
+      mealTypeBtn.title = 'Přepnout mezi Večeří a Snídaní';
+      mealTypeBtn.textContent = isBreakfast ? '🥐 Snídaně' : '🍲 Večeře';
+      mealTypeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        apiPost('/api/nights/mealtype', {
+          nightId: night.id,
+          mealType: isBreakfast ? 'dinner' : 'breakfast'
+        });
+      });
+      controls.appendChild(mealTypeBtn);
 
       const select = document.createElement('select');
       select.className = 'pair-select';
@@ -1519,18 +1550,33 @@
     els.newDishInput.disabled = lockedForEditing || !serverConnected;
     els.addDishSubmitBtn.disabled = lockedForEditing || !serverConnected;
     els.restoreDefaultDishesBtn.disabled = lockedForEditing || !serverConnected;
+    els.newDishInput.placeholder =
+      activeMealTab === 'breakfast'
+        ? 'Přidat snídani (uvidí ji hned všichni)...'
+        : 'Přidat večeři (uvidí ji hned všichni)...';
     els.dishLockNote.textContent = lockedForEditing
       ? '🔒 Už se točí — jídelníček je zamčený!'
       : '(klikni na jídlo pro úpravu — jakákoli změna resetuje schválení)';
 
+    const dinnerDishes = state.dishes.filter((d) => (d.mealType || 'dinner') === 'dinner');
+    const breakfastDishes = state.dishes.filter((d) => d.mealType === 'breakfast');
+    els.tabDinnerBtn.textContent = `🍲 Večeře (${dinnerDishes.length})`;
+    els.tabBreakfastBtn.textContent = `🥐 Snídaně (${breakfastDishes.length})`;
+    els.tabDinnerBtn.classList.toggle('is-active', activeMealTab === 'dinner');
+    els.tabBreakfastBtn.classList.toggle('is-active', activeMealTab === 'breakfast');
+    els.tabDinnerBtn.setAttribute('aria-selected', String(activeMealTab === 'dinner'));
+    els.tabBreakfastBtn.setAttribute('aria-selected', String(activeMealTab === 'breakfast'));
+
     els.dishList.innerHTML = '';
     const usedMap = getUsedDishMap();
-    const availableCount = state.dishes.length - usedMap.size;
+    const visibleDishes = activeMealTab === 'breakfast' ? breakfastDishes : dinnerDishes;
+    const usedInTab = visibleDishes.filter((d) => usedMap.has(d.id)).length;
+    const availableCount = visibleDishes.length - usedInTab;
 
     els.dishPoolCount.textContent = `${availableCount} volných`;
-    els.dishUsedCount.textContent = `${usedMap.size} zabraných`;
+    els.dishUsedCount.textContent = `${usedInTab} zabraných`;
 
-    state.dishes.forEach((dish, idx) => {
+    visibleDishes.forEach((dish, idx) => {
       const usedByNight = usedMap.get(dish.id);
       const palette = WHEEL_PALETTE[idx % WHEEL_PALETTE.length];
 
@@ -1694,12 +1740,22 @@
     }
   });
 
+  els.tabDinnerBtn.addEventListener('click', () => {
+    activeMealTab = 'dinner';
+    renderAll();
+  });
+
+  els.tabBreakfastBtn.addEventListener('click', () => {
+    activeMealTab = 'breakfast';
+    renderAll();
+  });
+
   els.addDishForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (isSpinning) return;
     const raw = els.newDishInput.value.trim();
     if (!raw) return;
-    const ok = await apiPost('/api/dishes/add', { name: raw });
+    const ok = await apiPost('/api/dishes/add', { name: raw, mealType: activeMealTab });
     if (ok) {
       els.newDishInput.value = '';
       playBeerCheers(true);
@@ -1709,12 +1765,12 @@
 
   els.restoreDefaultDishesBtn.addEventListener('click', async () => {
     if (isSpinning) return;
-    const res = await apiPost('/api/dishes/restore');
+    const res = await apiPost('/api/dishes/restore', { mealType: activeMealTab });
     if (res && res.added > 0) {
       playAlpenPolka();
-      showToast(`Přidáno ${res.added} AT/CZ jídel pro všechny!`);
+      showToast(`Přidáno ${res.added} základních jídel pro všechny!`);
     } else if (res) {
-      showToast('Všechna AT/CZ jídla už na seznamu jsou.');
+      showToast('Všechna základní jídla už na seznamu jsou.');
     }
   });
 
